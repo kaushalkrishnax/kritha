@@ -117,7 +117,10 @@ List<RegisteredTool> buildWorkspaceIntelligenceTools() => [
           'rows': {
             'type': 'array',
             'description': 'rows',
-            'items': {'type': 'array'},
+            'items': {
+              'type': 'array',
+              'items': {'type': 'string'},
+            },
           },
         },
         'required': ['action'],

@@ -381,12 +381,7 @@ class GoogleGeminiProvider
       'tools': [
         {
           'functionDeclarations': [
-            for (final tool in tools)
-              {
-                'name': tool.name,
-                'description': tool.description,
-                'parameters': tool.parameters,
-              },
+            for (final tool in tools) _formatFunctionDeclaration(tool),
           ],
         },
       ],
@@ -394,6 +389,95 @@ class GoogleGeminiProvider
         'functionCallingConfig': {'mode': mode},
       },
     };
+  }
+
+  Map<String, dynamic> _formatFunctionDeclaration(ToolDefinition tool) {
+    final params = _sanitizeGeminiSchema(tool.parameters, isRoot: true);
+    final props = params['properties'];
+    final hasParams =
+        params.isNotEmpty &&
+        !(params['type'] == 'object' && (props is! Map || props.isEmpty));
+    return {
+      'name': tool.name,
+      'description': tool.description,
+      if (hasParams) 'parameters': params,
+    };
+  }
+
+  // Gemini Schema.enum only accepts TYPE_STRING values, requires non-empty
+  // items on arrays and non-empty properties on objects, and rejects
+  // keywords such as $schema, additionalProperties, default, anyOf, oneOf.
+  Map<String, dynamic> _sanitizeGeminiSchema(
+    Map<String, dynamic> schema, {
+    bool isRoot = false,
+  }) {
+    const unsupportedKeys = {
+      '\$schema',
+      'additionalProperties',
+      'default',
+      'anyOf',
+      'oneOf',
+      'allOf',
+    };
+    final sanitized = <String, dynamic>{};
+
+    for (final entry in schema.entries) {
+      if (unsupportedKeys.contains(entry.key)) continue;
+      if (entry.key == 'properties' && entry.value is Map) {
+        final rawProps = entry.value as Map;
+        sanitized['properties'] = {
+          for (final prop in rawProps.entries)
+            '${prop.key}': prop.value is Map
+                ? _sanitizeGeminiSchema({
+                    for (final item in (prop.value as Map).entries)
+                      '${item.key}': item.value,
+                  })
+                : prop.value,
+        };
+      } else if (entry.key == 'items' && entry.value is Map) {
+        final rawItems = entry.value as Map;
+        sanitized['items'] = _sanitizeGeminiSchema({
+          for (final item in rawItems.entries) '${item.key}': item.value,
+        });
+      } else {
+        sanitized[entry.key] = entry.value;
+      }
+    }
+
+    if (sanitized['type'] == 'array') {
+      final items = sanitized['items'];
+      if (items is! Map || items.isEmpty) {
+        sanitized['items'] = <String, dynamic>{'type': 'string'};
+      }
+    }
+
+    if (!isRoot && sanitized['type'] == 'object') {
+      final props = sanitized['properties'];
+      if (props is! Map || props.isEmpty) {
+        sanitized['type'] = 'string';
+        sanitized.remove('properties');
+        sanitized.remove('required');
+        final desc = sanitized['description'];
+        if (desc is String && desc.isNotEmpty) {
+          if (!desc.contains('JSON')) {
+            sanitized['description'] = '$desc (JSON string)';
+          }
+        } else {
+          sanitized['description'] = 'JSON string';
+        }
+      }
+    }
+
+    final rawEnum = sanitized['enum'];
+    if (rawEnum is List) {
+      final hasNonString = rawEnum.any((value) => value is! String);
+      if (hasNonString) {
+        sanitized['type'] = 'string';
+        sanitized['enum'] = [for (final value in rawEnum) '$value'];
+      }
+    }
+
+    return sanitized;
   }
 
   @override

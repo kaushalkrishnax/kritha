@@ -564,10 +564,16 @@ List<RegisteredTool> buildDeviceHardwareTools() => [
       },
     ),
     tier: ToolTier.deterministic,
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'set_screen_timeout',
-      ...call.arguments,
+    execute: (call) {
+      final raw = call.arguments['timeout_seconds'];
+      final parsed = raw is num
+          ? raw.toInt()
+          : int.tryParse('${raw ?? ''}') ?? 60;
+      return {
+        'status': 'ok',
+        'action': 'set_screen_timeout',
+        'timeout_seconds': parsed,
+      };
     },
   ),
   RegisteredTool(

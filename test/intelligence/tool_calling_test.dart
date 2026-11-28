@@ -491,6 +491,109 @@ void main() {
       expect(response.toolCalls.single.name, 'get_weather');
       expect(response.toolCalls.single.arguments, {'city': 'Seoul'});
     });
+
+    test('sanitizes numeric enum values and unsupported schema keywords in formatTools', () {
+      final provider = GoogleGeminiProvider(
+        config: const ProviderConfig(
+          id: '11111111-1111-1111-1111-111111111102',
+          alias: 'google-gemini',
+          baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+          apiKey: 'g-key',
+        ),
+        clientFactory: http.Client.new,
+      );
+      const timeoutTool = ToolDefinition(
+        name: 'set_screen_timeout',
+        description: 'Configure idle screen sleep timeout.',
+        parameters: {
+          '\$schema': 'https://json-schema.org/draft/2020-12/schema',
+          'type': 'object',
+          'additionalProperties': false,
+          'properties': {
+            'timeout_seconds': {
+              'type': 'integer',
+              'description': 'timeout seconds',
+              'default': 60,
+              'enum': [15, 30, 60, 120, 300, 600, 1800],
+            },
+          },
+          'required': ['timeout_seconds'],
+        },
+      );
+
+      final formatted = provider.formatTools(const [timeoutTool]);
+      final decl =
+          ((formatted['tools'] as List).first as Map)['functionDeclarations']
+              as List;
+      final params = (decl.first as Map)['parameters'] as Map<String, dynamic>;
+      expect(params.containsKey('\$schema'), isFalse);
+      expect(params.containsKey('additionalProperties'), isFalse);
+
+      final timeoutProp =
+          (params['properties'] as Map)['timeout_seconds'] as Map<String, dynamic>;
+      expect(timeoutProp.containsKey('default'), isFalse);
+      expect(timeoutProp['type'], 'string');
+      expect(timeoutProp['enum'], ['15', '30', '60', '120', '300', '600', '1800']);
+      expect((timeoutProp['enum'] as List).every((e) => e is String), isTrue);
+    });
+
+    test('populates missing nested array items and handles empty object schemas', () {
+      final provider = GoogleGeminiProvider(
+        config: const ProviderConfig(
+          id: '11111111-1111-1111-1111-111111111102',
+          alias: 'google-gemini',
+          baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+          apiKey: 'g-key',
+        ),
+        clientFactory: http.Client.new,
+      );
+      const sheetsTool = ToolDefinition(
+        name: 'google_sheets_manage',
+        description: 'Manage sheets.',
+        parameters: {
+          'type': 'object',
+          'properties': {
+            'rows': {
+              'type': 'array',
+              'description': 'rows',
+              'items': {'type': 'array'},
+            },
+            'metadata': {
+              'type': 'object',
+              'description': 'arbitrary metadata',
+              'properties': <String, dynamic>{},
+            },
+          },
+        },
+      );
+      const noArgTool = ToolDefinition(
+        name: 'get_battery_status',
+        description: 'Read battery status.',
+        parameters: {'type': 'object', 'properties': <String, dynamic>{}},
+      );
+
+      final formatted = provider.formatTools(const [sheetsTool, noArgTool]);
+      final decls =
+          ((formatted['tools'] as List).first as Map)['functionDeclarations']
+              as List;
+
+      final sheetsParams =
+          (decls[0] as Map)['parameters'] as Map<String, dynamic>;
+      final rowsProp =
+          (sheetsParams['properties'] as Map)['rows'] as Map<String, dynamic>;
+      final innerItems = rowsProp['items'] as Map<String, dynamic>;
+      expect(innerItems['type'], 'array');
+      expect(innerItems['items'], {'type': 'string'});
+
+      final metaProp =
+          (sheetsParams['properties'] as Map)['metadata']
+              as Map<String, dynamic>;
+      expect(metaProp['type'], 'string');
+      expect(metaProp.containsKey('properties'), isFalse);
+
+      final noArgDecl = decls[1] as Map<String, dynamic>;
+      expect(noArgDecl.containsKey('parameters'), isFalse);
+    });
   });
 
   group('AnthropicProvider tool calling', () {
