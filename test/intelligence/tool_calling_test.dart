@@ -17,6 +17,8 @@ import 'package:kritha/features/intelligence/providers/remote/mistral_provider.d
 import 'package:kritha/features/intelligence/providers/remote/oai_spec_provider.dart';
 import 'package:kritha/features/intelligence/providers/remote/xai_provider.dart';
 import 'package:kritha/features/intelligence/request_validation.dart';
+import 'package:kritha/features/intelligence/tools/catalog/builtin_tools.dart';
+import 'package:kritha/features/intelligence/tools/function_gemma_router.dart';
 import 'package:kritha/features/intelligence/tools/tool_execution_pipeline.dart';
 import 'package:kritha/features/intelligence/tools/tool_registry.dart';
 import 'package:litertlm/litertlm.dart' as lite;
@@ -535,6 +537,145 @@ void main() {
       expect(events.last.toolCalls.single.id, 'toolu_1');
       expect(events.last.toolCalls.single.name, 'get_weather');
       expect(events.last.toolCalls.single.arguments, {'city': 'Osaka'});
+    });
+  });
+
+  group('Built-in catalog and LiteRtLmFunctionGemmaRouter', () {
+    test('registers built-in tools and matches deterministic Layer 1 patterns', () async {
+      final registry = ToolRegistry();
+      registerBuiltInTools(registry);
+
+      expect(registry.definitions.length, greaterThanOrEqualTo(74));
+      expect(registry.find('toggle_flashlight'), isNotNull);
+      expect(registry.find('generate_video'), isNotNull);
+      expect(registry.find('memory_store_recall'), isNotNull);
+
+      final flashlightCall = registry.matchDeterministic('turn on the flashlight');
+      expect(flashlightCall?.name, 'toggle_flashlight');
+      expect(flashlightCall?.arguments, {'state': 'on'});
+
+      final timerCall = registry.matchDeterministic('set a timer for 5 minutes');
+      expect(timerCall?.name, 'set_timer');
+      expect(timerCall?.arguments, {'duration_seconds': 300});
+
+      final timeCall = registry.matchDeterministic('what time is it?');
+      expect(timeCall?.name, 'get_current_time');
+
+      final coinCall = registry.matchDeterministic('flip a coin');
+      expect(coinCall?.name, 'flip_coin');
+    });
+
+    test('LiteRtLmFunctionGemmaRouter enforces top-K budget and falls through on invalid calls', () async {
+      final registry = ToolRegistry();
+      registerBuiltInTools(registry);
+
+      final topK = LiteRtLmFunctionGemmaRouter.selectTopKTools(
+        'send an email on gmail to bob',
+        registry.routerEligibleDefinitions,
+        maxTools: 8,
+      );
+      expect(topK.length, 8);
+      expect(topK.any((t) => t.name == 'gmail_draft_send'), isTrue);
+
+      final engine = _FakeToolLiteRtLmEngine(
+        onComplete: (conversation, message) async {
+          expect(conversation.tools.length, lessThanOrEqualTo(8));
+          expect(conversation.automaticToolCalling, isFalse);
+          expect(conversation.systemMessage?.text, contains('role: developer'));
+          return lite.Message.model(
+            contents: lite.Contents.empty,
+            toolCalls: const [
+              lite.ToolCall(
+                name: 'gmail_search_read',
+                arguments: {'query': 'from:bob'},
+              ),
+            ],
+          );
+        },
+      );
+      final provider = LiteRtLmLocalProvider(
+        config: const ProviderConfig(
+          id: '11111111-1111-1111-1111-111111111101',
+          alias: 'local-litertlm',
+        ),
+        createEngine: (_) => engine,
+        localModels: () async => const [],
+      );
+      final router = LiteRtLmFunctionGemmaRouter(
+        registry: registry,
+        maxCandidateTools: 8,
+        resolveProviderModel: () async => (
+          provider: provider,
+          model: _textModel(
+            '11111111-1111-1111-1111-111111111101',
+            functionGemmaRouterModelId,
+          ),
+        ),
+      );
+      final calls = await router.route(
+        'search my gmail for emails from bob',
+        registry.routerEligibleDefinitions,
+      );
+      expect(calls.single.name, 'gmail_search_read');
+      expect(calls.single.arguments, {'query': 'from:bob'});
+
+      // Invalid/unknown tool name gracefully falls back to empty list for Layer 3.
+      final badEngine = _FakeToolLiteRtLmEngine(
+        onComplete: (_, _) async => lite.Message.model(
+          contents: lite.Contents.empty,
+          toolCalls: const [lite.ToolCall(name: 'nonexistent_tool', arguments: {})],
+        ),
+      );
+      final badProvider = LiteRtLmLocalProvider(
+        config: const ProviderConfig(
+          id: '11111111-1111-1111-1111-111111111101',
+          alias: 'local-litertlm',
+        ),
+        createEngine: (_) => badEngine,
+        localModels: () async => const [],
+      );
+      final badRouter = LiteRtLmFunctionGemmaRouter(
+        registry: registry,
+        resolveProviderModel: () async => (
+          provider: badProvider,
+          model: _textModel(
+            '11111111-1111-1111-1111-111111111101',
+            functionGemmaRouterModelId,
+          ),
+        ),
+      );
+      final fallback = await badRouter.route(
+        'do something',
+        registry.routerEligibleDefinitions,
+      );
+      expect(fallback, isEmpty);
+    });
+
+    test('ToolRegistry merges custom user tools dynamically', () async {
+      final registry = ToolRegistry();
+      registerBuiltInTools(registry);
+      final baseCount = registry.definitions.length;
+
+      registry.mergeCustomTools([
+        RegisteredTool(
+          definition: const ToolDefinition(
+            name: 'custom_jira_lookup',
+            description: 'Look up a Jira ticket by key.',
+            parameters: {
+              'type': 'object',
+              'properties': {'key': {'type': 'string'}},
+              'required': ['key'],
+            },
+          ),
+          tier: ToolTier.custom,
+          execute: (call) => {'ticket': call.arguments['key'], 'status': 'Open'},
+        ),
+      ]);
+      expect(registry.definitions.length, baseCount + 1);
+      final res = await registry.execute(
+        const ToolCall(name: 'custom_jira_lookup', arguments: {'key': 'KR-42'}),
+      );
+      expect(res.result, {'ticket': 'KR-42', 'status': 'Open'});
     });
   });
 }

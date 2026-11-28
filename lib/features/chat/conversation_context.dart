@@ -2,6 +2,7 @@ import '../../models/chat_message.dart';
 import '../intelligence/intelligence_exception.dart';
 import '../intelligence/models/ai_input.dart';
 import '../intelligence/models/ai_request.dart';
+import '../intelligence/models/tool_models.dart';
 
 /// Builds inference context from persisted session history, omitting empty turns.
 class ConversationContextBuilder {
@@ -11,6 +12,8 @@ class ConversationContextBuilder {
     List<ChatMessage> messages, {
     String? modelId,
     List<AiInput> inputs = const [],
+    List<ToolDefinition> tools = const [],
+    ToolChoiceMode toolChoice = ToolChoiceMode.auto,
     Map<String, String> metadata = const {},
     String? lastUserTextOverride,
     String? systemPrompt,
@@ -46,6 +49,8 @@ class ConversationContextBuilder {
       messages: turns,
       modelId: modelId,
       inputs: inputs,
+      tools: tools,
+      toolChoice: toolChoice,
       metadata: metadata,
     );
   }

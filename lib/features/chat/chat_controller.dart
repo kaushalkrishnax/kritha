@@ -16,6 +16,7 @@ import '../intelligence/intelligence_exception.dart';
 import '../intelligence/models/ai_input.dart';
 import '../intelligence/models/ai_response.dart';
 import '../intelligence/models/task_registry.dart';
+import '../intelligence/models/tool_models.dart';
 import '../intelligence/providers/providers.dart';
 import '../models/active/active_models.dart';
 import '../models/catalogue/catalogue_model.dart';
@@ -43,6 +44,7 @@ class ChatState {
     this.sending = false,
     this.generatingImage = false,
     this.streamingText,
+    this.activeToolName,
     this.failure,
   });
 
@@ -56,6 +58,9 @@ class ChatState {
 
   /// Assistant text produced so far for the in-flight reply.
   final String? streamingText;
+
+  // Name of the tool currently executing in the pipeline, if any.
+  final String? activeToolName;
 
   /// The last reply failure for this chat, cleared on the next attempt.
   final ChatFailure? failure;
@@ -81,9 +86,11 @@ class ChatState {
     bool? sending,
     bool? generatingImage,
     String? streamingText,
+    String? activeToolName,
     ChatFailure? failure,
     bool clearCurrentSession = false,
     bool clearStreaming = false,
+    bool clearActiveTool = false,
     bool clearFailure = false,
   }) {
     return ChatState(
@@ -98,6 +105,9 @@ class ChatState {
       streamingText: clearStreaming
           ? null
           : (streamingText ?? this.streamingText),
+      activeToolName: clearActiveTool
+          ? null
+          : (activeToolName ?? this.activeToolName),
       failure: clearFailure ? null : (failure ?? this.failure),
     );
   }
@@ -576,10 +586,15 @@ class ChatController extends AsyncNotifier<ChatState> {
           .read(personalizationProvider.notifier)
           .readSettings();
       if (generation != _generation) return;
+      await ref.read(customToolsSyncProvider.future);
+      if (generation != _generation) return;
+      final toolRegistry = ref.read(toolRegistryProvider);
       final request = _contextBuilder.build(
         messages,
         modelId: targetModelId,
         inputs: prepared.inputs,
+        tools: toolRegistry.definitionsForTask(AiTaskId.textGeneration),
+        toolChoice: ToolChoiceMode.auto,
         metadata: prepared.inputs.isNotEmpty
             ? const {'multimodal_route': 'active'}
             : const {},
@@ -593,7 +608,21 @@ class ChatController extends AsyncNotifier<ChatState> {
       final buffer = StringBuffer();
       while (await iterator.moveNext()) {
         if (generation != _generation) return;
-        final text = iterator.current.text;
+        final current = iterator.current;
+        final toolStatus = current.metadata['tool_status'];
+        if (toolStatus == 'running') {
+          _publishToolStatus(
+            sessionId,
+            current.metadata['tool_name'],
+            generation,
+          );
+          continue;
+        }
+        if (toolStatus == 'completed') {
+          _publishToolStatus(sessionId, null, generation);
+          continue;
+        }
+        final text = _sanitizeVisibleText(current.text);
         if (text.isEmpty) continue;
         buffer
           ..clear()
@@ -891,9 +920,37 @@ class ChatController extends AsyncNotifier<ChatState> {
         sending: false,
         generatingImage: false,
         clearStreaming: true,
+        clearActiveTool: true,
         clearFailure: true,
       ),
     );
+  }
+
+  void _publishToolStatus(String sessionId, String? toolName, int generation) {
+    if (!ref.mounted || generation != _generation) return;
+    final current = state.value;
+    if (current == null || current.currentSessionId != sessionId) return;
+    state = AsyncData(
+      current.copyWith(
+        sending: true,
+        activeToolName: toolName,
+        clearActiveTool: toolName == null,
+        clearFailure: true,
+      ),
+    );
+  }
+
+  String _sanitizeVisibleText(String text) {
+    return text
+        .replaceAll(
+          RegExp(r'<\|tool_call\|>.*?<\|/tool_call\|>', dotAll: true),
+          '',
+        )
+        .replaceAll(
+          RegExp(r'call:[a-zA-Z0-9_.\-]+\s*\{.*?\}', dotAll: true),
+          '',
+        )
+        .trim();
   }
 
   void _publishStreaming(String sessionId, String text, int generation) {
@@ -901,7 +958,12 @@ class ChatController extends AsyncNotifier<ChatState> {
     final current = state.value;
     if (current == null || current.currentSessionId != sessionId) return;
     state = AsyncData(
-      current.copyWith(sending: true, streamingText: text, clearFailure: true),
+      current.copyWith(
+        sending: true,
+        streamingText: text,
+        clearActiveTool: true,
+        clearFailure: true,
+      ),
     );
   }
 

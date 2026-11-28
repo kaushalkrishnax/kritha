@@ -211,9 +211,22 @@ class ToolExecutionPipeline {
         }
         return;
       }
-      final results = [
-        for (final call in finalResponse.toolCalls) await registry.execute(call),
-      ];
+      final results = <ToolResult>[];
+      for (final call in finalResponse.toolCalls) {
+        yield AiResponse(
+          text: finalResponse.text,
+          modelId: finalResponse.modelId,
+          latency: finalResponse.latency,
+          metadata: {'tool_status': 'running', 'tool_name': call.name},
+        );
+        results.add(await registry.execute(call));
+      }
+      yield AiResponse(
+        text: finalResponse.text,
+        modelId: finalResponse.modelId,
+        latency: finalResponse.latency,
+        metadata: {'tool_status': 'completed'},
+      );
       workingMessages = [
         ...workingMessages,
         AiMessage.assistant(

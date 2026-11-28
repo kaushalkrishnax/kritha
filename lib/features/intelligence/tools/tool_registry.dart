@@ -57,6 +57,14 @@ class ToolRegistry {
     _tools.remove(name);
   }
 
+  // Merges user-defined custom tools into the registry dynamically.
+  void mergeCustomTools(Iterable<RegisteredTool> customTools) {
+    _tools.removeWhere((_, tool) => tool.tier == ToolTier.custom);
+    for (final tool in customTools) {
+      _tools[tool.definition.name] = tool;
+    }
+  }
+
   RegisteredTool? find(String name) => _tools[name];
 
   List<ToolDefinition> get definitions => [
