@@ -11,12 +11,15 @@ import '../../models/ai_request.dart';
 import '../../models/ai_response.dart';
 import '../../models/model_capabilities.dart';
 import '../../models/task_registry.dart';
+import '../../models/tool_models.dart';
 import '../../request_validation.dart';
 import '../../inference_provider.dart';
 import 'remote_http.dart';
 
 /// Adapter for Google Gemini through its Generative Language API.
-class GoogleGeminiProvider implements InferenceProvider, MediaCapableProvider {
+class GoogleGeminiProvider
+    with ToolCallingAdapter
+    implements InferenceProvider, MediaCapableProvider {
   static const providerAlias = 'google-gemini';
   static const _defaultBaseUrl = 'https://generativelanguage.googleapis.com';
 
@@ -109,6 +112,7 @@ class GoogleGeminiProvider implements InferenceProvider, MediaCapableProvider {
         text: _textFromCompletion(decoded),
         modelId: model.id,
         latency: stopwatch.elapsed,
+        toolCalls: parseToolCalls(decoded),
         metadata: _usageMetadata(decoded),
       );
     } on Object catch (error, stackTrace) {
@@ -134,6 +138,7 @@ class GoogleGeminiProvider implements InferenceProvider, MediaCapableProvider {
     final client = clientFactory();
     final stopwatch = Stopwatch()..start();
     final buffer = StringBuffer();
+    final collectedCalls = <ToolCall>[];
     try {
       await for (final event in streamJson(
         client,
@@ -144,6 +149,10 @@ class GoogleGeminiProvider implements InferenceProvider, MediaCapableProvider {
         },
         body: _body(request, model),
       )) {
+        final chunkCalls = parseToolCalls(event);
+        if (chunkCalls.isNotEmpty) {
+          collectedCalls.addAll(chunkCalls);
+        }
         final candidates = event['candidates'];
         if (candidates is! List || candidates.isEmpty) continue;
         final content = candidates.first['content'];
@@ -157,6 +166,14 @@ class GoogleGeminiProvider implements InferenceProvider, MediaCapableProvider {
           text: buffer.toString(),
           modelId: model.id,
           latency: stopwatch.elapsed,
+        );
+      }
+      if (collectedCalls.isNotEmpty) {
+        yield AiResponse(
+          text: buffer.toString(),
+          modelId: model.id,
+          latency: stopwatch.elapsed,
+          toolCalls: collectedCalls,
         );
       }
     } on Object catch (error, stackTrace) {
@@ -349,6 +366,79 @@ class GoogleGeminiProvider implements InferenceProvider, MediaCapableProvider {
 
   String? _string(Object? value) => value is String ? value : null;
 
+  @override
+  Map<String, dynamic> formatTools(
+    List<ToolDefinition> tools, {
+    ToolChoiceMode choice = ToolChoiceMode.auto,
+  }) {
+    if (tools.isEmpty) return const {};
+    final mode = switch (choice) {
+      ToolChoiceMode.auto => 'AUTO',
+      ToolChoiceMode.none => 'NONE',
+      ToolChoiceMode.required => 'ANY',
+    };
+    return {
+      'tools': [
+        {
+          'functionDeclarations': [
+            for (final tool in tools)
+              {
+                'name': tool.name,
+                'description': tool.description,
+                'parameters': tool.parameters,
+              },
+          ],
+        },
+      ],
+      'toolConfig': {
+        'functionCallingConfig': {'mode': mode},
+      },
+    };
+  }
+
+  @override
+  List<ToolCall> parseToolCalls(dynamic rawResponseOrStreamChunk) {
+    if (rawResponseOrStreamChunk is! Map) return const [];
+    final candidates = rawResponseOrStreamChunk['candidates'];
+    if (candidates is! List || candidates.isEmpty) return const [];
+    final first = candidates.first;
+    if (first is! Map) return const [];
+    final content = first['content'];
+    if (content is! Map) return const [];
+    final parts = content['parts'];
+    if (parts is! List) return const [];
+    final calls = <ToolCall>[];
+    for (final part in parts) {
+      if (part is! Map) continue;
+      final call = part['functionCall'];
+      if (call is! Map) continue;
+      final name = call['name'];
+      if (name is! String || name.isEmpty) continue;
+      final rawArgs = call['args'];
+      final args = rawArgs is Map
+          ? {for (final entry in rawArgs.entries) '${entry.key}': entry.value}
+          : const <String, dynamic>{};
+      calls.add(ToolCall(name: name, arguments: args));
+    }
+    return calls;
+  }
+
+  @override
+  Object formatToolResultMessage(List<ToolResult> results) {
+    return {
+      'role': 'user',
+      'parts': [
+        for (final result in results)
+          {
+            'functionResponse': {
+              'name': result.toolName,
+              'response': {'result': result.result},
+            },
+          },
+      ],
+    };
+  }
+
   Map<String, dynamic> _body(AiRequest request, ProviderModel model) {
     final systemParts = [
       for (final message in request.messages)
@@ -362,6 +452,28 @@ class GoogleGeminiProvider implements InferenceProvider, MediaCapableProvider {
     final contents = <Map<String, dynamic>>[];
     for (var i = 0; i < nonSystem.length; i++) {
       final message = nonSystem[i];
+      if (message.role == AiRole.tool) {
+        contents.add(
+          formatToolResultMessage(message.toolResults) as Map<String, dynamic>,
+        );
+        continue;
+      }
+      if (message.role == AiRole.assistant && message.toolCalls.isNotEmpty) {
+        contents.add({
+          'role': 'model',
+          'parts': [
+            if (message.text.isNotEmpty) {'text': message.text},
+            for (final call in message.toolCalls)
+              {
+                'functionCall': {
+                  'name': call.name,
+                  'args': call.arguments,
+                },
+              },
+          ],
+        });
+        continue;
+      }
       final parts = <Map<String, dynamic>>[
         {'text': message.text},
       ];
@@ -424,6 +536,13 @@ class GoogleGeminiProvider implements InferenceProvider, MediaCapableProvider {
           {'text': systemParts.join('\n\n')},
         ],
       };
+    }
+    final includeTools =
+        request.tools.isNotEmpty &&
+        (request.requestedTask == null ||
+            request.requestedTask == AiTaskId.textGeneration);
+    if (includeTools) {
+      body.addAll(formatTools(request.tools, choice: request.toolChoice));
     }
     return body;
   }

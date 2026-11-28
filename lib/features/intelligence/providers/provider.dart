@@ -8,6 +8,7 @@ import '../models/ai_request.dart';
 import '../models/ai_response.dart';
 import '../models/model_capabilities.dart';
 import '../models/task_registry.dart';
+import '../models/tool_models.dart';
 
 class GeneratedImage {
   const GeneratedImage({required this.bytes, required this.mimeType});
@@ -171,4 +172,19 @@ abstract interface class InferenceProvider {
   Stream<AiResponse> stream(AiRequest request, ProviderModel model);
 
   Future<void> dispose();
+}
+
+// Optional tool-calling hooks for modular provider adapters.
+mixin ToolCallingAdapter {
+  // Returns provider-specific request payload fields for tool declarations.
+  Map<String, dynamic> formatTools(
+    List<ToolDefinition> tools, {
+    ToolChoiceMode choice = ToolChoiceMode.auto,
+  });
+
+  // Extracts normalized tool calls from a raw response or stream chunk.
+  List<ToolCall> parseToolCalls(dynamic rawResponseOrStreamChunk);
+
+  // Formats tool execution results in the provider's wire schema.
+  Object formatToolResultMessage(List<ToolResult> results);
 }

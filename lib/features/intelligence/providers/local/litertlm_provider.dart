@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:litertlm/litertlm.dart' as lite;
@@ -10,6 +11,7 @@ import '../../models/ai_request.dart';
 import '../../models/ai_response.dart';
 import '../../models/model_capabilities.dart';
 import '../../models/task_registry.dart';
+import '../../models/tool_models.dart';
 import '../../inference_provider.dart';
 import '../../request_validation.dart';
 
@@ -18,13 +20,13 @@ import '../../request_validation.dart';
 abstract interface class LiteRtLmEngine {
   Future<void> initialize();
 
-  Future<String> complete({
+  Future<lite.Message> complete({
     required lite.ConversationConfig conversation,
     required lite.Message message,
   });
 
-  /// Streams text fragments for one turn; cancelling aborts native generation.
-  Stream<String> stream({
+  /// Streams message fragments for one turn; cancelling aborts native generation.
+  Stream<lite.Message> stream({
     required lite.ConversationConfig conversation,
     required lite.Message message,
   });
@@ -60,7 +62,7 @@ class NativeLiteRtLmEngine implements LiteRtLmEngine {
   }
 
   @override
-  Future<String> complete({
+  Future<lite.Message> complete({
     required lite.ConversationConfig conversation,
     required lite.Message message,
   }) async {
@@ -70,15 +72,14 @@ class NativeLiteRtLmEngine implements LiteRtLmEngine {
     }
     final active = await engine.createConversation(conversation);
     try {
-      final response = await active.sendMessage(message);
-      return response.text;
+      return await active.sendMessage(message);
     } finally {
       await active.dispose();
     }
   }
 
   @override
-  Stream<String> stream({
+  Stream<lite.Message> stream({
     required lite.ConversationConfig conversation,
     required lite.Message message,
   }) {
@@ -89,7 +90,7 @@ class NativeLiteRtLmEngine implements LiteRtLmEngine {
       );
     }
 
-    late StreamController<String> controller;
+    late StreamController<lite.Message> controller;
     StreamSubscription<lite.Message>? subscription;
     lite.Conversation? active;
     var cleanedUp = false;
@@ -113,7 +114,7 @@ class NativeLiteRtLmEngine implements LiteRtLmEngine {
       }
     }
 
-    controller = StreamController<String>(
+    controller = StreamController<lite.Message>(
       onListen: () async {
         try {
           final created = await engine.createConversation(conversation);
@@ -126,7 +127,7 @@ class NativeLiteRtLmEngine implements LiteRtLmEngine {
               .sendMessageStream(message)
               .listen(
                 (chunk) {
-                  if (!chunk.isEmpty) controller.add(chunk.text);
+                  if (!chunk.isEmpty) controller.add(chunk);
                 },
                 onError: (Object error, StackTrace stackTrace) {
                   if (!controller.isClosed) {
@@ -164,7 +165,9 @@ class NativeLiteRtLmEngine implements LiteRtLmEngine {
 
 /// Local LiteRT-LM provider. Executes models through the on-device LiteRT-LM
 /// runtime; never makes network requests.
-class LiteRtLmLocalProvider implements InferenceProvider {
+class LiteRtLmLocalProvider
+    with ToolCallingAdapter
+    implements InferenceProvider {
   static const providerAlias = 'local-litertlm';
 
   LiteRtLmLocalProvider({
@@ -253,16 +256,33 @@ class LiteRtLmLocalProvider implements InferenceProvider {
       );
     }
     final stopwatch = Stopwatch()..start();
+    final forcePromptFallback = _shouldUsePromptToolFallback(request, model);
     try {
-      final text = await engine.complete(
-        conversation: _conversationFor(request),
-        message: _lastTurnMessage(request),
-      );
+      lite.Message response;
+      try {
+        response = await engine.complete(
+          conversation: _conversationFor(
+            request,
+            usePromptToolFallback: forcePromptFallback,
+          ),
+          message: _lastTurnMessage(request),
+        );
+      } on lite.LiteRtLmException {
+        if (forcePromptFallback || !_shouldAttachTools(request)) rethrow;
+        // Fallback for local checkpoints whose ModelDataProcessor lacks native tool formatting.
+        response = await engine.complete(
+          conversation: _conversationFor(request, usePromptToolFallback: true),
+          message: _lastTurnMessage(request),
+        );
+      }
       stopwatch.stop();
+      final toolCalls = parseToolCalls(response);
+      final cleanText = _stripToolSyntax(response.text);
       return AiResponse(
-        text: text,
+        text: cleanText,
         modelId: model.id,
         latency: stopwatch.elapsed,
+        toolCalls: toolCalls,
       );
     } on Object catch (error, stackTrace) {
       stopwatch.stop();
@@ -277,7 +297,7 @@ class LiteRtLmLocalProvider implements InferenceProvider {
     _ensureNotDisposed();
 
     late StreamController<AiResponse> controller;
-    StreamSubscription<String>? subscription;
+    StreamSubscription<lite.Message>? subscription;
     var cancelled = false;
 
     Future<void> stop() async {
@@ -311,38 +331,88 @@ class LiteRtLmLocalProvider implements InferenceProvider {
           }
           final stopwatch = Stopwatch()..start();
           final buffer = StringBuffer();
-          subscription = engine
-              .stream(
-                conversation: _conversationFor(request),
-                message: _lastTurnMessage(request),
-              )
-              .listen(
-                (delta) {
-                  if (delta.isEmpty || cancelled) return;
-                  buffer.write(delta);
-                  controller.add(
-                    AiResponse(
-                      text: buffer.toString(),
-                      modelId: model.id,
-                      latency: stopwatch.elapsed,
-                    ),
-                  );
-                },
-                onError: (Object error, StackTrace stackTrace) async {
-                  stopwatch.stop();
-                  if (cancelled) return;
-                  await _discardAfterGenerationFailure();
-                  if (controller.isClosed) return;
-                  controller.addError(_mapError(error), stackTrace);
-                  await controller.close();
-                },
-                onDone: () async {
-                  stopwatch.stop();
-                  if (controller.isClosed) return;
-                  await controller.close();
-                },
-                cancelOnError: true,
-              );
+          final collectedCalls = <ToolCall>[];
+          final forcePromptFallback = _shouldUsePromptToolFallback(
+            request,
+            model,
+          );
+          var retriedFallback = false;
+
+          void listenStream({required bool usePromptFallback}) {
+            subscription = engine
+                .stream(
+                  conversation: _conversationFor(
+                    request,
+                    usePromptToolFallback: usePromptFallback,
+                  ),
+                  message: _lastTurnMessage(request),
+                )
+                .listen(
+                  (chunk) {
+                    if (cancelled) return;
+                    final chunkCalls = parseToolCalls(chunk);
+                    if (chunkCalls.isNotEmpty) {
+                      collectedCalls.addAll(chunkCalls);
+                    }
+                    final delta = chunk.text;
+                    if (delta.isNotEmpty) {
+                      buffer.write(delta);
+                      final visible = _stripToolSyntax(buffer.toString());
+                      if (visible.isNotEmpty && !_containsPartialToolSyntax(buffer.toString())) {
+                        controller.add(
+                          AiResponse(
+                            text: visible,
+                            modelId: model.id,
+                            latency: stopwatch.elapsed,
+                          ),
+                        );
+                      }
+                    }
+                  },
+                  onError: (Object error, StackTrace stackTrace) async {
+                    if (cancelled) return;
+                    if (error is lite.LiteRtLmException &&
+                        !usePromptFallback &&
+                        !retriedFallback &&
+                        _shouldAttachTools(request)) {
+                      retriedFallback = true;
+                      buffer.clear();
+                      collectedCalls.clear();
+                      listenStream(usePromptFallback: true);
+                      return;
+                    }
+                    stopwatch.stop();
+                    await _discardAfterGenerationFailure();
+                    if (controller.isClosed) return;
+                    controller.addError(_mapError(error), stackTrace);
+                    await controller.close();
+                  },
+                  onDone: () async {
+                    stopwatch.stop();
+                    if (controller.isClosed) return;
+                    final raw = buffer.toString();
+                    final textCalls = _parseFallbackToolCalls(raw);
+                    if (textCalls.isNotEmpty && collectedCalls.isEmpty) {
+                      collectedCalls.addAll(textCalls);
+                    }
+                    final cleanText = _stripToolSyntax(raw);
+                    if (collectedCalls.isNotEmpty) {
+                      controller.add(
+                        AiResponse(
+                          text: cleanText,
+                          modelId: model.id,
+                          latency: stopwatch.elapsed,
+                          toolCalls: List.unmodifiable(collectedCalls),
+                        ),
+                      );
+                    }
+                    await controller.close();
+                  },
+                  cancelOnError: true,
+                );
+          }
+
+          listenStream(usePromptFallback: forcePromptFallback);
         } on Object catch (error, stackTrace) {
           if (cancelled) return;
           await _discardAfterGenerationFailure();
@@ -491,11 +561,82 @@ class LiteRtLmLocalProvider implements InferenceProvider {
     }
   }
 
-  lite.ConversationConfig _conversationFor(AiRequest request) {
-    final systemText = [
+  @override
+  Map<String, dynamic> formatTools(
+    List<ToolDefinition> tools, {
+    ToolChoiceMode choice = ToolChoiceMode.auto,
+  }) {
+    if (tools.isEmpty || choice == ToolChoiceMode.none) return const {};
+    return {
+      'tools': [
+        for (final tool in tools) _LiteRtLmToolAdapter(tool).getToolDescription(),
+      ],
+    };
+  }
+
+  @override
+  List<ToolCall> parseToolCalls(dynamic rawResponseOrStreamChunk) {
+    if (rawResponseOrStreamChunk is lite.Message) {
+      if (rawResponseOrStreamChunk.toolCalls.isNotEmpty) {
+        return [
+          for (final call in rawResponseOrStreamChunk.toolCalls)
+            ToolCall(
+              name: call.name,
+              arguments: {
+                for (final entry in call.arguments.entries)
+                  entry.key: entry.value,
+              },
+            ),
+        ];
+      }
+      return _parseFallbackToolCalls(rawResponseOrStreamChunk.text);
+    }
+    if (rawResponseOrStreamChunk is String) {
+      return _parseFallbackToolCalls(rawResponseOrStreamChunk);
+    }
+    return const [];
+  }
+
+  @override
+  Object formatToolResultMessage(List<ToolResult> results) {
+    return lite.Message.tool(
+      lite.Contents([
+        for (final result in results)
+          lite.Content.toolResponse(
+            name: result.toolName,
+            response: result.isError ? {'error': result.result} : result.result,
+          ),
+      ]),
+    );
+  }
+
+  bool _shouldAttachTools(AiRequest request) {
+    if (request.tools.isEmpty) return false;
+    if (request.toolChoice == ToolChoiceMode.none) return false;
+    final task = request.requestedTask;
+    return task == null || task == AiTaskId.textGeneration;
+  }
+
+  bool _shouldUsePromptToolFallback(AiRequest request, ProviderModel model) {
+    if (!_shouldAttachTools(request)) return false;
+    return model.metadata['prompt_tool_fallback'] == true ||
+        request.metadata['prompt_tool_fallback'] == 'true';
+  }
+
+  lite.ConversationConfig _conversationFor(
+    AiRequest request, {
+    bool usePromptToolFallback = false,
+  }) {
+    final systemParts = [
       for (final message in request.messages)
         if (message.role == AiRole.system) message.text.trim(),
-    ].where((text) => text.isNotEmpty).join('\n\n');
+    ].where((text) => text.isNotEmpty).toList();
+
+    final attachTools = _shouldAttachTools(request);
+    if (attachTools && usePromptToolFallback) {
+      systemParts.add(_formatToolsPromptInstruction(request.tools));
+    }
+    final systemText = systemParts.join('\n\n');
 
     final turns = request.messages
         .where((message) => message.role != AiRole.system)
@@ -509,6 +650,9 @@ class LiteRtLmLocalProvider implements InferenceProvider {
         for (final message in turns.take(turns.length - 1))
           _messageFor(message),
       ],
+      tools: attachTools && !usePromptToolFallback
+          ? [for (final tool in request.tools) _LiteRtLmToolAdapter(tool)]
+          : const [],
       automaticToolCalling: false,
       sessionConfig: lite.SessionConfig(
         maxOutputTokens: request.options.maxOutputTokens,
@@ -524,6 +668,10 @@ class LiteRtLmLocalProvider implements InferenceProvider {
 
   lite.Message _lastTurnMessage(AiRequest request) {
     final last = request.messages.last;
+    if (last.role == AiRole.tool) {
+      final matched = _matchToolResultsToCalls(request.messages, last.toolResults);
+      return formatToolResultMessage(matched) as lite.Message;
+    }
     if (request.inputs.isEmpty) return _messageFor(last);
     final parts = <lite.Content>[
       lite.Content.text(last.text),
@@ -536,10 +684,59 @@ class LiteRtLmLocalProvider implements InferenceProvider {
     return lite.Message.userContents(lite.Contents(parts));
   }
 
+  // Matches tool results by toolName in call order when toolCallId is omitted.
+  List<ToolResult> _matchToolResultsToCalls(
+    List<AiMessage> messages,
+    List<ToolResult> results,
+  ) {
+    List<ToolCall> priorCalls = const [];
+    for (var i = messages.length - 2; i >= 0; i--) {
+      if (messages[i].role == AiRole.assistant &&
+          messages[i].toolCalls.isNotEmpty) {
+        priorCalls = messages[i].toolCalls;
+        break;
+      }
+    }
+    if (priorCalls.isEmpty) return results;
+    final used = List<bool>.filled(results.length, false);
+    final ordered = <ToolResult>[];
+    for (final call in priorCalls) {
+      for (var i = 0; i < results.length; i++) {
+        if (used[i]) continue;
+        final result = results[i];
+        final idMatch =
+            result.toolCallId != null &&
+            call.id != null &&
+            result.toolCallId == call.id;
+        final nameMatch =
+            result.toolCallId == null && result.toolName == call.name;
+        if (idMatch || nameMatch) {
+          used[i] = true;
+          ordered.add(result);
+          break;
+        }
+      }
+    }
+    for (var i = 0; i < results.length; i++) {
+      if (!used[i]) ordered.add(results[i]);
+    }
+    return ordered;
+  }
+
   lite.Message _messageFor(AiMessage message) => switch (message.role) {
         AiRole.system => lite.Message.system(message.text),
         AiRole.user => lite.Message.user(message.text),
-        AiRole.assistant => lite.Message.modelText(message.text),
+        AiRole.assistant => lite.Message.model(
+          contents: message.text.isEmpty
+              ? lite.Contents.empty
+              : lite.Contents.text(message.text),
+          toolCalls: [
+            for (final call in message.toolCalls)
+              lite.ToolCall(name: call.name, arguments: call.arguments),
+          ],
+        ),
+        AiRole.tool =>
+          formatToolResultMessage(message.toolResults) as lite.Message,
       };
 
   IntelligenceException _mapError(Object error) {
@@ -572,4 +769,123 @@ Set<InferenceCapability> _capabilitiesFor(List<TaskDeclaration> tasks) {
     result.addAll(capabilitiesForTask(declaration.task));
   }
   return result;
+}
+
+class _LiteRtLmToolAdapter implements lite.Tool {
+  const _LiteRtLmToolAdapter(this.definition);
+
+  final ToolDefinition definition;
+
+  @override
+  Map<String, Object?> getToolDescription() {
+    return {
+      'type': 'function',
+      'function': {
+        'name': definition.name,
+        'description': definition.description,
+        'parameters': definition.parameters,
+      },
+    };
+  }
+
+  @override
+  FutureOr<Object?> execute(Map<String, Object?> arguments) {
+    // automaticToolCalling is disabled; tool execution is handled by the pipeline.
+    return null;
+  }
+}
+
+final _toolCallBlockPattern = RegExp(
+  r'<\|tool_call\|>(.*?)<\|/tool_call\|>',
+  dotAll: true,
+);
+
+final _callSyntaxPattern = RegExp(
+  r'call:([a-zA-Z0-9_.\-]+)\s*(\{.*?\})',
+  dotAll: true,
+);
+
+String _formatToolsPromptInstruction(List<ToolDefinition> tools) {
+  final schemas = [
+    for (final tool in tools)
+      {
+        'name': tool.name,
+        'description': tool.description,
+        'parameters': tool.parameters,
+      },
+  ];
+  return 'Available tools (invoke using <|tool_call|>{"name": "...", "arguments": {...}}<|/tool_call|> or call:name{...}):\n${jsonEncode(schemas)}';
+}
+
+bool _containsPartialToolSyntax(String text) {
+  final openTag = text.lastIndexOf('<|tool_call|>');
+  if (openTag != -1 && text.indexOf('<|/tool_call|>', openTag) == -1) {
+    return true;
+  }
+  return false;
+}
+
+String _stripToolSyntax(String text) {
+  return text
+      .replaceAll(_toolCallBlockPattern, '')
+      .replaceAll(_callSyntaxPattern, '')
+      .trim();
+}
+
+List<ToolCall> _parseFallbackToolCalls(String text) {
+  if (text.trim().isEmpty) return const [];
+  final calls = <ToolCall>[];
+  for (final match in _toolCallBlockPattern.allMatches(text)) {
+    final inner = match.group(1)?.trim() ?? '';
+    if (inner.isEmpty) continue;
+    final callMatch = _callSyntaxPattern.firstMatch(inner);
+    if (callMatch != null) {
+      final parsed = _parseCallMatch(callMatch);
+      if (parsed != null) calls.add(parsed);
+      continue;
+    }
+    try {
+      final decoded = jsonDecode(inner);
+      if (decoded is Map) {
+        final name = decoded['name'];
+        if (name is String && name.isNotEmpty) {
+          final args = decoded['arguments'];
+          calls.add(
+            ToolCall(
+              name: name,
+              arguments: args is Map
+                  ? {for (final e in args.entries) '${e.key}': e.value}
+                  : const <String, dynamic>{},
+            ),
+          );
+        }
+      }
+    } on Object {
+      // Ignore malformed fallback block.
+    }
+  }
+  if (calls.isNotEmpty) return calls;
+  for (final match in _callSyntaxPattern.allMatches(text)) {
+    final parsed = _parseCallMatch(match);
+    if (parsed != null) calls.add(parsed);
+  }
+  return calls;
+}
+
+ToolCall? _parseCallMatch(RegExpMatch match) {
+  final name = match.group(1);
+  final rawArgs = match.group(2);
+  if (name == null || name.isEmpty) return null;
+  var args = const <String, dynamic>{};
+  if (rawArgs != null && rawArgs.trim().isNotEmpty) {
+    try {
+      final decoded = jsonDecode(rawArgs);
+      if (decoded is Map) {
+        args = {for (final entry in decoded.entries) '${entry.key}': entry.value};
+      }
+    } on Object {
+      // Fallback to empty arguments on malformed JSON.
+    }
+  }
+  return ToolCall(name: name, arguments: args);
 }

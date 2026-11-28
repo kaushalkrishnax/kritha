@@ -11,12 +11,15 @@ import '../../models/ai_request.dart';
 import '../../models/ai_response.dart';
 import '../../models/model_capabilities.dart';
 import '../../models/task_registry.dart';
+import '../../models/tool_models.dart';
 import '../../request_validation.dart';
 import '../../inference_provider.dart';
 import 'remote_http.dart';
 
 /// Adapter for the Anthropic Messages API.
-class AnthropicProvider implements InferenceProvider {
+class AnthropicProvider
+    with ToolCallingAdapter
+    implements InferenceProvider {
   static const providerAlias = 'anthropic';
 
   AnthropicProvider({
@@ -101,6 +104,7 @@ class AnthropicProvider implements InferenceProvider {
         text: _textFromResponse(decoded),
         modelId: model.id,
         latency: stopwatch.elapsed,
+        toolCalls: parseToolCalls(decoded),
         metadata: _usageMetadata(decoded),
       );
     } on Object catch (error, stackTrace) {
@@ -126,6 +130,8 @@ class AnthropicProvider implements InferenceProvider {
     final client = clientFactory();
     final stopwatch = Stopwatch()..start();
     final buffer = StringBuffer();
+    final pendingBlocks = <int, _PendingAnthropicToolUse>{};
+    final completedCalls = <ToolCall>[];
     try {
       await for (final event in streamJson(
         client,
@@ -133,15 +139,56 @@ class AnthropicProvider implements InferenceProvider {
         headers: anthropicHeaders(credential, stream: true),
         body: _body(request, model, stream: true),
       )) {
-        if (event['type'] == 'error') {
+        final type = event['type'];
+        if (type == 'error') {
           throw InferenceFailedException(
             _errorMessage(event) ?? 'The provider stream failed.',
             providerId: alias,
           );
         }
-        if (event['type'] != 'content_block_delta') continue;
+        if (type == 'content_block_start') {
+          final index = event['index'] is num
+              ? (event['index'] as num).toInt()
+              : 0;
+          final block = event['content_block'];
+          if (block is Map && block['type'] == 'tool_use') {
+            final name = block['name'];
+            if (name is String && name.isNotEmpty) {
+              pendingBlocks[index] = _PendingAnthropicToolUse(
+                id: block['id'] is String ? block['id'] as String : null,
+                name: name,
+                initialInput: block['input'] is Map
+                    ? decodeToolArguments(block['input'])
+                    : null,
+              );
+            }
+          }
+          continue;
+        }
+        if (type == 'content_block_stop') {
+          final index = event['index'] is num
+              ? (event['index'] as num).toInt()
+              : 0;
+          final pending = pendingBlocks.remove(index);
+          if (pending != null) {
+            completedCalls.add(pending.build());
+          }
+          continue;
+        }
+        if (type != 'content_block_delta') continue;
         final delta = event['delta'];
-        if (delta is! Map || delta['text'] is! String) continue;
+        if (delta is! Map) continue;
+        if (delta['type'] == 'input_json_delta') {
+          final index = event['index'] is num
+              ? (event['index'] as num).toInt()
+              : 0;
+          final partial = delta['partial_json'];
+          if (partial is String && partial.isNotEmpty) {
+            pendingBlocks[index]?.inputJson.write(partial);
+          }
+          continue;
+        }
+        if (delta['text'] is! String) continue;
         final text = delta['text'] as String;
         if (text.isEmpty) continue;
         buffer.write(text);
@@ -149,6 +196,17 @@ class AnthropicProvider implements InferenceProvider {
           text: buffer.toString(),
           modelId: model.id,
           latency: stopwatch.elapsed,
+        );
+      }
+      for (final pending in pendingBlocks.values) {
+        completedCalls.add(pending.build());
+      }
+      if (completedCalls.isNotEmpty) {
+        yield AiResponse(
+          text: buffer.toString(),
+          modelId: model.id,
+          latency: stopwatch.elapsed,
+          toolCalls: completedCalls,
         );
       }
     } on Object catch (error, stackTrace) {
@@ -270,6 +328,68 @@ class AnthropicProvider implements InferenceProvider {
 
   String? _string(Object? value) => value is String ? value : null;
 
+  @override
+  Map<String, dynamic> formatTools(
+    List<ToolDefinition> tools, {
+    ToolChoiceMode choice = ToolChoiceMode.auto,
+  }) {
+    if (tools.isEmpty) return const {};
+    return {
+      'tools': [
+        for (final tool in tools)
+          {
+            'name': tool.name,
+            'description': tool.description,
+            'input_schema': tool.parameters,
+          },
+      ],
+      'tool_choice': {
+        'type': switch (choice) {
+          ToolChoiceMode.auto => 'auto',
+          ToolChoiceMode.none => 'none',
+          ToolChoiceMode.required => 'any',
+        },
+      },
+    };
+  }
+
+  @override
+  List<ToolCall> parseToolCalls(dynamic rawResponseOrStreamChunk) {
+    if (rawResponseOrStreamChunk is! Map) return const [];
+    final content = rawResponseOrStreamChunk['content'];
+    if (content is! List) return const [];
+    final calls = <ToolCall>[];
+    for (final item in content) {
+      if (item is! Map || item['type'] != 'tool_use') continue;
+      final name = item['name'];
+      if (name is! String || name.isEmpty) continue;
+      calls.add(
+        ToolCall(
+          id: item['id'] is String ? item['id'] as String : null,
+          name: name,
+          arguments: decodeToolArguments(item['input']),
+        ),
+      );
+    }
+    return calls;
+  }
+
+  @override
+  Object formatToolResultMessage(List<ToolResult> results) {
+    return {
+      'role': 'user',
+      'content': [
+        for (final result in results)
+          {
+            'type': 'tool_result',
+            'tool_use_id': result.toolCallId ?? result.toolName,
+            'content': jsonEncode(result.result),
+            'is_error': result.isError,
+          },
+      ],
+    };
+  }
+
   Map<String, dynamic> _body(AiRequest request, ProviderModel model,
       {bool stream = false}) {
     final system = [
@@ -286,40 +406,68 @@ class AnthropicProvider implements InferenceProvider {
             (input is AiFileInput && input.mimeType == 'application/pdf'))
           input,
     ];
-    final messages = [
-      for (var i = 0; i < nonSystem.length; i++)
-        if (i == nonSystem.length - 1 && mediaInputs.isNotEmpty)
-          {
-            'role': nonSystem[i].role == AiRole.assistant ? 'assistant' : 'user',
-            'content': [
-              for (final input in mediaInputs)
-                if (input is AiImageInput)
-                  {
-                    'type': 'image',
-                    'source': {
-                      'type': 'base64',
-                      'media_type': input.mimeType,
-                      'data': base64Encode(input.bytes),
-                    },
-                  }
-                else if (input is AiFileInput)
-                  {
-                    'type': 'document',
-                    'source': {
-                      'type': 'base64',
-                      'media_type': input.mimeType,
-                      'data': base64Encode(input.bytes),
-                    },
+    final messages = <Map<String, dynamic>>[];
+    for (var i = 0; i < nonSystem.length; i++) {
+      final message = nonSystem[i];
+      if (message.role == AiRole.tool) {
+        messages.add(
+          formatToolResultMessage(message.toolResults) as Map<String, dynamic>,
+        );
+        continue;
+      }
+      if (message.role == AiRole.assistant && message.toolCalls.isNotEmpty) {
+        messages.add({
+          'role': 'assistant',
+          'content': [
+            if (message.text.isNotEmpty) {'type': 'text', 'text': message.text},
+            for (var j = 0; j < message.toolCalls.length; j++)
+              {
+                'type': 'tool_use',
+                'id': message.toolCalls[j].id ?? 'toolu_${i}_$j',
+                'name': message.toolCalls[j].name,
+                'input': message.toolCalls[j].arguments,
+              },
+          ],
+        });
+        continue;
+      }
+      if (i == nonSystem.length - 1 && mediaInputs.isNotEmpty) {
+        messages.add({
+          'role': message.role == AiRole.assistant ? 'assistant' : 'user',
+          'content': [
+            for (final input in mediaInputs)
+              if (input is AiImageInput)
+                {
+                  'type': 'image',
+                  'source': {
+                    'type': 'base64',
+                    'media_type': input.mimeType,
+                    'data': base64Encode(input.bytes),
                   },
-              {'type': 'text', 'text': nonSystem[i].text},
-            ],
-          }
-        else
-          {
-            'role': nonSystem[i].role == AiRole.assistant ? 'assistant' : 'user',
-            'content': nonSystem[i].text,
-          },
-    ];
+                }
+              else if (input is AiFileInput)
+                {
+                  'type': 'document',
+                  'source': {
+                    'type': 'base64',
+                    'media_type': input.mimeType,
+                    'data': base64Encode(input.bytes),
+                  },
+                },
+            {'type': 'text', 'text': message.text},
+          ],
+        });
+      } else {
+        messages.add({
+          'role': message.role == AiRole.assistant ? 'assistant' : 'user',
+          'content': message.text,
+        });
+      }
+    }
+    final includeTools =
+        request.tools.isNotEmpty &&
+        (request.requestedTask == null ||
+            request.requestedTask == AiTaskId.textGeneration);
     return {
       'model': model.externalModelId,
       'max_tokens': request.options.maxOutputTokens ?? defaultMaxTokens,
@@ -328,6 +476,8 @@ class AnthropicProvider implements InferenceProvider {
       'temperature': request.options.temperature,
       'top_p': request.options.topP,
       'top_k': request.options.topK,
+      if (includeTools)
+        ...formatTools(request.tools, choice: request.toolChoice),
       if (stream) 'stream': true,
     };
   }
@@ -412,5 +562,26 @@ class AnthropicProvider implements InferenceProvider {
         providerId: alias,
       );
     }
+  }
+}
+
+class _PendingAnthropicToolUse {
+  _PendingAnthropicToolUse({
+    required this.id,
+    required this.name,
+    this.initialInput,
+  });
+
+  final String? id;
+  final String name;
+  final Map<String, dynamic>? initialInput;
+  final StringBuffer inputJson = StringBuffer();
+
+  ToolCall build() {
+    final jsonText = inputJson.toString().trim();
+    final arguments = jsonText.isNotEmpty
+        ? decodeToolArguments(jsonText)
+        : (initialInput ?? const <String, dynamic>{});
+    return ToolCall(id: id, name: name, arguments: arguments);
   }
 }

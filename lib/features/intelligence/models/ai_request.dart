@@ -3,16 +3,21 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 import 'ai_input.dart';
 import 'model_capabilities.dart';
 import 'task_registry.dart';
+import 'tool_models.dart';
 
 part 'ai_request.freezed.dart';
 part 'ai_request.g.dart';
 
-enum AiRole { system, user, assistant }
+enum AiRole { system, user, assistant, tool }
 
 @freezed
 abstract class AiMessage with _$AiMessage {
-  const factory AiMessage({required AiRole role, required String text}) =
-      _AiMessage;
+  const factory AiMessage({
+    required AiRole role,
+    @Default('') String text,
+    @Default(<ToolCall>[]) List<ToolCall> toolCalls,
+    @Default(<ToolResult>[]) List<ToolResult> toolResults,
+  }) = _AiMessage;
 
   factory AiMessage.fromJson(Map<String, dynamic> json) =>
       _$AiMessageFromJson(json);
@@ -23,8 +28,11 @@ abstract class AiMessage with _$AiMessage {
   factory AiMessage.user(String text) =>
       AiMessage(role: AiRole.user, text: text);
 
-  factory AiMessage.assistant(String text) =>
-      AiMessage(role: AiRole.assistant, text: text);
+  factory AiMessage.assistant(String text, {List<ToolCall> toolCalls = const []}) =>
+      AiMessage(role: AiRole.assistant, text: text, toolCalls: toolCalls);
+
+  factory AiMessage.tool(List<ToolResult> results) =>
+      AiMessage(role: AiRole.tool, toolResults: results);
 }
 
 @freezed
@@ -53,6 +61,8 @@ abstract class AiRequest with _$AiRequest {
     @JsonKey(includeFromJson: false, includeToJson: false)
     @Default(<AiInput>[])
     List<AiInput> inputs,
+    @Default(<ToolDefinition>[]) List<ToolDefinition> tools,
+    @Default(ToolChoiceMode.auto) ToolChoiceMode toolChoice,
     @Default(<String, String>{}) Map<String, String> metadata,
   }) = _AiRequest;
 

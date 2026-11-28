@@ -10,12 +10,15 @@ import '../../models/ai_request.dart';
 import '../../models/ai_response.dart';
 import '../../models/model_capabilities.dart';
 import '../../models/task_registry.dart';
+import '../../models/tool_models.dart';
 import '../../request_validation.dart';
 import '../../inference_provider.dart';
 import 'remote_http.dart';
 
 /// Adapter for xAI through its OpenAI-compatible API.
-class XaiProvider implements InferenceProvider, MediaCapableProvider {
+class XaiProvider
+    with ToolCallingAdapter
+    implements InferenceProvider, MediaCapableProvider {
   static const providerAlias = 'xai';
 
   XaiProvider({
@@ -70,7 +73,7 @@ class XaiProvider implements InferenceProvider, MediaCapableProvider {
     final client = clientFactory();
     final stopwatch = Stopwatch()..start();
     try {
-      final decoded = await postJson(
+      final decoded = await postJsonWithToolFallback(
         client,
         _chatUri(),
         headers: remoteAuthHeaders(credential),
@@ -81,6 +84,7 @@ class XaiProvider implements InferenceProvider, MediaCapableProvider {
         text: _textFromCompletion(decoded),
         modelId: model.id,
         latency: stopwatch.elapsed,
+        toolCalls: parseToolCalls(decoded),
         metadata: _usageMetadata(decoded),
       );
     } on Object catch (error, stackTrace) {
@@ -100,8 +104,9 @@ class XaiProvider implements InferenceProvider, MediaCapableProvider {
     final client = clientFactory();
     final stopwatch = Stopwatch()..start();
     final buffer = StringBuffer();
+    final accumulator = OpenAiToolCallAccumulator();
     try {
-      await for (final event in streamJson(
+      await for (final event in streamJsonWithToolFallback(
         client,
         _chatUri(),
         headers: remoteAuthHeaders(credential, stream: true),
@@ -111,6 +116,7 @@ class XaiProvider implements InferenceProvider, MediaCapableProvider {
         if (choices is! List || choices.isEmpty) continue;
         final delta = choices.first['delta'];
         if (delta is! Map) continue;
+        accumulator.addDelta(delta);
         final text = delta['content'];
         if (text is! String || text.isEmpty) continue;
         buffer.write(text);
@@ -118,6 +124,14 @@ class XaiProvider implements InferenceProvider, MediaCapableProvider {
           text: buffer.toString(),
           modelId: model.id,
           latency: stopwatch.elapsed,
+        );
+      }
+      if (accumulator.hasToolCalls) {
+        yield AiResponse(
+          text: buffer.toString(),
+          modelId: model.id,
+          latency: stopwatch.elapsed,
+          toolCalls: accumulator.build(),
         );
       }
     } on Object catch (error, stackTrace) {
@@ -253,8 +267,26 @@ class XaiProvider implements InferenceProvider, MediaCapableProvider {
 
   String? _string(Object? value) => value is String ? value : null;
 
+  @override
+  Map<String, dynamic> formatTools(
+    List<ToolDefinition> tools, {
+    ToolChoiceMode choice = ToolChoiceMode.auto,
+  }) => openAiFormatTools(tools, choice: choice, requiredChoice: 'required');
+
+  @override
+  List<ToolCall> parseToolCalls(dynamic rawResponseOrStreamChunk) =>
+      openAiParseToolCalls(rawResponseOrStreamChunk);
+
+  @override
+  Object formatToolResultMessage(List<ToolResult> results) =>
+      openAiFormatToolResultMessages(results);
+
   Map<String, dynamic> _body(AiRequest request, ProviderModel model,
       {bool stream = false}) {
+    final includeTools =
+        request.tools.isNotEmpty &&
+        (request.requestedTask == null ||
+            request.requestedTask == AiTaskId.textGeneration);
     return {
       'model': model.externalModelId,
       'messages': openAiChatMessages(request),
@@ -263,6 +295,8 @@ class XaiProvider implements InferenceProvider, MediaCapableProvider {
       if (request.options.seed > 0) 'seed': request.options.seed,
       if (request.options.maxOutputTokens != null)
         'max_tokens': request.options.maxOutputTokens,
+      if (includeTools)
+        ...formatTools(request.tools, choice: request.toolChoice),
       if (stream) 'stream': true,
     };
   }

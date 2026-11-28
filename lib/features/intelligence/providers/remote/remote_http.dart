@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import '../../intelligence_exception.dart';
 import '../../models/ai_input.dart';
 import '../../models/ai_request.dart';
+import '../../models/tool_models.dart';
 import '../provider.dart';
 
 String stripTrailingSlashes(String value) =>
@@ -248,38 +249,275 @@ List<Map<String, dynamic>> openAiChatMessages(AiRequest request) {
       if (input is AiAudioInput) input,
   ];
   final hasMedia = images.isNotEmpty || audios.isNotEmpty;
-  return [
+  final result = <Map<String, dynamic>>[
     if (system.isNotEmpty) {'role': 'system', 'content': system},
-    for (var i = 0; i < nonSystem.length; i++)
-      if (i == nonSystem.length - 1 && hasMedia)
-        {
-          'role': nonSystem[i].role == AiRole.assistant ? 'assistant' : 'user',
-          'content': [
-            {'type': 'text', 'text': nonSystem[i].text},
-            for (final image in images)
-              {
-                'type': 'image_url',
-                'image_url': {
-                  'url':
-                      'data:${image.mimeType};base64,${base64Encode(image.bytes)}',
-                },
-              },
-            for (final audio in audios)
-              {
-                'type': 'input_audio',
-                'input_audio': {
-                  'data': base64Encode(audio.bytes),
-                  'format': audio.mimeType.contains('wav') ? 'wav' : 'mp3',
-                },
-              },
-          ],
-        }
-      else
-        {
-          'role': nonSystem[i].role == AiRole.assistant ? 'assistant' : 'user',
-          'content': nonSystem[i].text,
-        },
   ];
+  for (var i = 0; i < nonSystem.length; i++) {
+    final message = nonSystem[i];
+    if (message.role == AiRole.tool) {
+      result.addAll(openAiFormatToolResultMessages(message.toolResults));
+      continue;
+    }
+    if (message.role == AiRole.assistant && message.toolCalls.isNotEmpty) {
+      result.add({
+        'role': 'assistant',
+        if (message.text.isNotEmpty) 'content': message.text,
+        'tool_calls': [
+          for (var j = 0; j < message.toolCalls.length; j++)
+            {
+              'id': message.toolCalls[j].id ?? 'call_${i}_$j',
+              'type': 'function',
+              'function': {
+                'name': message.toolCalls[j].name,
+                'arguments': jsonEncode(message.toolCalls[j].arguments),
+              },
+            },
+        ],
+      });
+      continue;
+    }
+    if (i == nonSystem.length - 1 && hasMedia) {
+      result.add({
+        'role': message.role == AiRole.assistant ? 'assistant' : 'user',
+        'content': [
+          {'type': 'text', 'text': message.text},
+          for (final image in images)
+            {
+              'type': 'image_url',
+              'image_url': {
+                'url':
+                    'data:${image.mimeType};base64,${base64Encode(image.bytes)}',
+              },
+            },
+          for (final audio in audios)
+            {
+              'type': 'input_audio',
+              'input_audio': {
+                'data': base64Encode(audio.bytes),
+                'format': audio.mimeType.contains('wav') ? 'wav' : 'mp3',
+              },
+            },
+        ],
+      });
+    } else {
+      result.add({
+        'role': message.role == AiRole.assistant ? 'assistant' : 'user',
+        'content': message.text,
+      });
+    }
+  }
+  return result;
+}
+
+// Formats tool declarations into OpenAI-compatible request fields.
+Map<String, dynamic> openAiFormatTools(
+  List<ToolDefinition> tools, {
+  ToolChoiceMode choice = ToolChoiceMode.auto,
+  String requiredChoice = 'required',
+}) {
+  if (tools.isEmpty) return const {};
+  return {
+    'tools': [
+      for (final tool in tools)
+        {
+          'type': 'function',
+          'function': {
+            'name': tool.name,
+            'description': tool.description,
+            'parameters': tool.parameters,
+          },
+        },
+    ],
+    'tool_choice': switch (choice) {
+      ToolChoiceMode.auto => 'auto',
+      ToolChoiceMode.none => 'none',
+      ToolChoiceMode.required => requiredChoice,
+    },
+  };
+}
+
+// Formats tool execution results into OpenAI-compatible tool role messages.
+List<Map<String, dynamic>> openAiFormatToolResultMessages(
+  List<ToolResult> results,
+) {
+  return [
+    for (final result in results)
+      {
+        'role': 'tool',
+        'tool_call_id': result.toolCallId ?? result.toolName,
+        'content': jsonEncode(result.result),
+      },
+  ];
+}
+
+// Decodes a JSON arguments string or map into a normalized map.
+Map<String, dynamic> decodeToolArguments(Object? raw) {
+  if (raw is Map) {
+    return {for (final entry in raw.entries) '${entry.key}': entry.value};
+  }
+  if (raw is String && raw.trim().isNotEmpty) {
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        return {
+          for (final entry in decoded.entries) '${entry.key}': entry.value,
+        };
+      }
+    } on Object {
+      // Malformed JSON arguments fall back to empty map.
+    }
+  }
+  return const <String, dynamic>{};
+}
+
+// Parses tool calls from an OpenAI-compatible completion or delta payload.
+List<ToolCall> openAiParseToolCalls(dynamic rawResponseOrChunk) {
+  if (rawResponseOrChunk is! Map) return const [];
+  final choices = rawResponseOrChunk['choices'];
+  if (choices is! List || choices.isEmpty) return const [];
+  final first = choices.first;
+  if (first is! Map) return const [];
+  final message = first['message'] ?? first['delta'];
+  if (message is! Map) return const [];
+  final rawCalls = message['tool_calls'];
+  if (rawCalls is! List) return const [];
+  final calls = <ToolCall>[];
+  for (final item in rawCalls) {
+    if (item is! Map) continue;
+    final fn = item['function'];
+    if (fn is! Map) continue;
+    final name = fn['name'];
+    if (name is! String || name.isEmpty) continue;
+    calls.add(
+      ToolCall(
+        id: item['id'] is String ? item['id'] as String : null,
+        name: name,
+        arguments: decodeToolArguments(fn['arguments']),
+      ),
+    );
+  }
+  return calls;
+}
+
+// Accumulates OpenAI-compatible SSE delta.tool_calls chunks by index.
+class OpenAiToolCallAccumulator {
+  final Map<int, _PendingOpenAiToolCall> _pending = {};
+
+  bool get hasToolCalls => _pending.isNotEmpty;
+
+  void addDelta(Map<dynamic, dynamic> delta) {
+    final rawCalls = delta['tool_calls'];
+    if (rawCalls is! List) return;
+    for (final item in rawCalls) {
+      if (item is! Map) continue;
+      final index = item['index'] is num ? (item['index'] as num).toInt() : 0;
+      final entry = _pending.putIfAbsent(index, _PendingOpenAiToolCall.new);
+      final id = item['id'];
+      if (id is String && id.isNotEmpty) entry.id = id;
+      final fn = item['function'];
+      if (fn is Map) {
+        final name = fn['name'];
+        if (name is String && name.isNotEmpty) entry.name ??= name;
+        final args = fn['arguments'];
+        if (args is String && args.isNotEmpty) entry.arguments.write(args);
+      }
+    }
+  }
+
+  List<ToolCall> build() {
+    final keys = _pending.keys.toList()..sort();
+    return [
+      for (final key in keys)
+        if (_pending[key]!.name != null && _pending[key]!.name!.isNotEmpty)
+          ToolCall(
+            id: _pending[key]!.id,
+            name: _pending[key]!.name!,
+            arguments: decodeToolArguments(_pending[key]!.arguments.toString()),
+          ),
+    ];
+  }
+}
+
+class _PendingOpenAiToolCall {
+  String? id;
+  String? name;
+  final StringBuffer arguments = StringBuffer();
+}
+
+// Returns true when an endpoint rejects tool parameters with HTTP 400 or 422.
+bool shouldRetryWithoutTools(Object error, Map<String, dynamic> body) {
+  if (!body.containsKey('tools')) return false;
+  return error is IntelligenceException &&
+      (error.cause == 400 || error.cause == 422);
+}
+
+// Strips tools and tool_choice for graceful fallback on legacy endpoints.
+Map<String, dynamic> stripToolsFromBody(Map<String, dynamic> body) {
+  return {
+    for (final entry in body.entries)
+      if (entry.key != 'tools' && entry.key != 'tool_choice')
+        entry.key: entry.value,
+  };
+}
+
+// Executes postJson and retries once without tools if HTTP 400/422 rejects tools.
+Future<Map<String, dynamic>> postJsonWithToolFallback(
+  http.Client client,
+  Uri uri, {
+  required Map<String, String> headers,
+  required Map<String, dynamic> body,
+  Duration timeout = const Duration(seconds: 60),
+}) async {
+  try {
+    return await postJson(
+      client,
+      uri,
+      headers: headers,
+      body: body,
+      timeout: timeout,
+    );
+  } on Object catch (error) {
+    if (!shouldRetryWithoutTools(error, body)) rethrow;
+    return postJson(
+      client,
+      uri,
+      headers: headers,
+      body: stripToolsFromBody(body),
+      timeout: timeout,
+    );
+  }
+}
+
+// Executes streamJson and retries once without tools if HTTP 400/422 rejects tools.
+Stream<Map<String, dynamic>> streamJsonWithToolFallback(
+  http.Client client,
+  Uri uri, {
+  required Map<String, String> headers,
+  required Map<String, dynamic> body,
+  Duration timeout = const Duration(seconds: 60),
+}) async* {
+  try {
+    await for (final event in streamJson(
+      client,
+      uri,
+      headers: headers,
+      body: body,
+      timeout: timeout,
+    )) {
+      yield event;
+    }
+  } on Object catch (error) {
+    if (!shouldRetryWithoutTools(error, body)) rethrow;
+    await for (final event in streamJson(
+      client,
+      uri,
+      headers: headers,
+      body: stripToolsFromBody(body),
+      timeout: timeout,
+    )) {
+      yield event;
+    }
+  }
 }
 
 /// Calls an OpenAI-compatible `/images/generations` endpoint.

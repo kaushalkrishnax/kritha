@@ -36,7 +36,7 @@ class _FakeLiteRtLmEngine implements LiteRtLmEngine {
   Object? completeError;
   Object? streamError;
   Completer<void>? initializeGate;
-  StreamController<String>? streamController;
+  StreamController<lite.Message>? streamController;
   bool streamCancelled = false;
   int initializeCalls = 0;
   int disposeCalls = 0;
@@ -53,7 +53,7 @@ class _FakeLiteRtLmEngine implements LiteRtLmEngine {
   }
 
   @override
-  Future<String> complete({
+  Future<lite.Message> complete({
     required lite.ConversationConfig conversation,
     required lite.Message message,
   }) async {
@@ -61,11 +61,11 @@ class _FakeLiteRtLmEngine implements LiteRtLmEngine {
     this.message = message;
     final error = completeError;
     if (error != null) throw error;
-    return text;
+    return lite.Message.modelText(text);
   }
 
   @override
-  Stream<String> stream({
+  Stream<lite.Message> stream({
     required lite.ConversationConfig conversation,
     required lite.Message message,
   }) {
@@ -81,11 +81,11 @@ class _FakeLiteRtLmEngine implements LiteRtLmEngine {
     return _chunks();
   }
 
-  Stream<String> _chunks() async* {
+  Stream<lite.Message> _chunks() async* {
     final error = streamError;
     if (error != null) throw error;
     for (final chunk in chunks) {
-      yield chunk;
+      yield lite.Message.modelText(chunk);
     }
   }
 
@@ -363,7 +363,7 @@ void main() {
     });
 
     test('cancellation stops the engine stream and keeps the model', () async {
-      final controller = StreamController<String>();
+      final controller = StreamController<lite.Message>();
       final engine = _FakeLiteRtLmEngine()..streamController = controller;
       final provider = LiteRtLmLocalProvider(
         config: ProviderConfig(id: _localProviderId, alias: 'local-litertlm'),
@@ -391,7 +391,7 @@ void main() {
           .listen((_) {});
       await pumpEventQueue();
 
-      controller.add('Hel');
+      controller.add(lite.Message.modelText('Hel'));
       await pumpEventQueue();
 
       await subscription.cancel();

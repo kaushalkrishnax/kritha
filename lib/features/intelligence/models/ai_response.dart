@@ -1,5 +1,7 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import 'tool_models.dart';
+
 part 'ai_response.freezed.dart';
 part 'ai_response.g.dart';
 
@@ -8,7 +10,7 @@ Duration _latencyFromJson(int milliseconds) =>
 
 int _latencyToJson(Duration latency) => latency.inMilliseconds;
 
-/// Generated text snapshot decoupled from runtime-specific types.
+// Generated text and tool-call snapshot decoupled from runtime-specific types.
 @freezed
 abstract class AiResponse with _$AiResponse {
   const factory AiResponse({
@@ -20,6 +22,7 @@ abstract class AiResponse with _$AiResponse {
       toJson: _latencyToJson,
     )
     required Duration latency,
+    @Default(<ToolCall>[]) List<ToolCall> toolCalls,
     @Default(<String, String>{}) Map<String, String> metadata,
   }) = _AiResponse;
 

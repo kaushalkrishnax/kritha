@@ -16,7 +16,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$AiResponse {
 
- String get text; String get modelId;@JsonKey(name: 'latencyMs', fromJson: _latencyFromJson, toJson: _latencyToJson) Duration get latency; Map<String, String> get metadata;
+ String get text; String get modelId;@JsonKey(name: 'latencyMs', fromJson: _latencyFromJson, toJson: _latencyToJson) Duration get latency; List<ToolCall> get toolCalls; Map<String, String> get metadata;
 /// Create a copy of AiResponse
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -30,20 +30,20 @@ $AiResponseCopyWith<AiResponse> get copyWith => _$AiResponseCopyWithImpl<AiRespo
 @override
 bool operator ==(Object other) {
   final _this = this as AiResponse;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is AiResponse&&(identical(other.text, _this.text) || other.text == _this.text)&&(identical(other.modelId, _this.modelId) || other.modelId == _this.modelId)&&(identical(other.latency, _this.latency) || other.latency == _this.latency)&&const DeepCollectionEquality().equals(other.metadata, _this.metadata));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is AiResponse&&(identical(other.text, _this.text) || other.text == _this.text)&&(identical(other.modelId, _this.modelId) || other.modelId == _this.modelId)&&(identical(other.latency, _this.latency) || other.latency == _this.latency)&&const DeepCollectionEquality().equals(other.toolCalls, _this.toolCalls)&&const DeepCollectionEquality().equals(other.metadata, _this.metadata));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as AiResponse;
-  return Object.hash(runtimeType,_this.text,_this.modelId,_this.latency,const DeepCollectionEquality().hash(_this.metadata));
+  return Object.hash(runtimeType,_this.text,_this.modelId,_this.latency,const DeepCollectionEquality().hash(_this.toolCalls),const DeepCollectionEquality().hash(_this.metadata));
 }
 
 @override
 String toString() {
   final _this = this as AiResponse;
-  return 'AiResponse(text: ${_this.text}, modelId: ${_this.modelId}, latency: ${_this.latency}, metadata: ${_this.metadata})';
+  return 'AiResponse(text: ${_this.text}, modelId: ${_this.modelId}, latency: ${_this.latency}, toolCalls: ${_this.toolCalls}, metadata: ${_this.metadata})';
 }
 
 
@@ -54,7 +54,7 @@ abstract mixin class $AiResponseCopyWith<$Res>  {
   factory $AiResponseCopyWith(AiResponse value, $Res Function(AiResponse) _then) = _$AiResponseCopyWithImpl;
 @useResult
 $Res call({
- String text, String modelId,@JsonKey(name: 'latencyMs', fromJson: _latencyFromJson, toJson: _latencyToJson) Duration latency, Map<String, String> metadata
+ String text, String modelId,@JsonKey(name: 'latencyMs', fromJson: _latencyFromJson, toJson: _latencyToJson) Duration latency, List<ToolCall> toolCalls, Map<String, String> metadata
 });
 
 
@@ -71,12 +71,13 @@ class _$AiResponseCopyWithImpl<$Res>
 
 /// Create a copy of AiResponse
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? text = null,Object? modelId = null,Object? latency = null,Object? metadata = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? text = null,Object? modelId = null,Object? latency = null,Object? toolCalls = null,Object? metadata = null,}) {
   return _then(AiResponse(
 text: null == text ? _self.text : text // ignore: cast_nullable_to_non_nullable
 as String,modelId: null == modelId ? _self.modelId : modelId // ignore: cast_nullable_to_non_nullable
 as String,latency: null == latency ? _self.latency : latency // ignore: cast_nullable_to_non_nullable
-as Duration,metadata: null == metadata ? _self.metadata : metadata // ignore: cast_nullable_to_non_nullable
+as Duration,toolCalls: null == toolCalls ? _self.toolCalls : toolCalls // ignore: cast_nullable_to_non_nullable
+as List<ToolCall>,metadata: null == metadata ? _self.metadata : metadata // ignore: cast_nullable_to_non_nullable
 as Map<String, String>,
   ));
 }
@@ -162,10 +163,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String text,  String modelId, @JsonKey(name: 'latencyMs', fromJson: _latencyFromJson, toJson: _latencyToJson)  Duration latency,  Map<String, String> metadata)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String text,  String modelId, @JsonKey(name: 'latencyMs', fromJson: _latencyFromJson, toJson: _latencyToJson)  Duration latency,  List<ToolCall> toolCalls,  Map<String, String> metadata)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _AiResponse() when $default != null:
-return $default(_that.text,_that.modelId,_that.latency,_that.metadata);case _:
+return $default(_that.text,_that.modelId,_that.latency,_that.toolCalls,_that.metadata);case _:
   return orElse();
 
 }
@@ -183,10 +184,10 @@ return $default(_that.text,_that.modelId,_that.latency,_that.metadata);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String text,  String modelId, @JsonKey(name: 'latencyMs', fromJson: _latencyFromJson, toJson: _latencyToJson)  Duration latency,  Map<String, String> metadata)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String text,  String modelId, @JsonKey(name: 'latencyMs', fromJson: _latencyFromJson, toJson: _latencyToJson)  Duration latency,  List<ToolCall> toolCalls,  Map<String, String> metadata)  $default,) {final _that = this;
 switch (_that) {
 case _AiResponse():
-return $default(_that.text,_that.modelId,_that.latency,_that.metadata);case _:
+return $default(_that.text,_that.modelId,_that.latency,_that.toolCalls,_that.metadata);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -203,10 +204,10 @@ return $default(_that.text,_that.modelId,_that.latency,_that.metadata);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String text,  String modelId, @JsonKey(name: 'latencyMs', fromJson: _latencyFromJson, toJson: _latencyToJson)  Duration latency,  Map<String, String> metadata)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String text,  String modelId, @JsonKey(name: 'latencyMs', fromJson: _latencyFromJson, toJson: _latencyToJson)  Duration latency,  List<ToolCall> toolCalls,  Map<String, String> metadata)?  $default,) {final _that = this;
 switch (_that) {
 case _AiResponse() when $default != null:
-return $default(_that.text,_that.modelId,_that.latency,_that.metadata);case _:
+return $default(_that.text,_that.modelId,_that.latency,_that.toolCalls,_that.metadata);case _:
   return null;
 
 }
@@ -218,12 +219,19 @@ return $default(_that.text,_that.modelId,_that.latency,_that.metadata);case _:
 @JsonSerializable()
 
 class _AiResponse implements AiResponse {
-  const _AiResponse({required this.text, required this.modelId, @JsonKey(name: 'latencyMs', fromJson: _latencyFromJson, toJson: _latencyToJson) required this.latency,  Map<String, String> metadata = const <String, String>{}}): _metadata = metadata;
+  const _AiResponse({required this.text, required this.modelId, @JsonKey(name: 'latencyMs', fromJson: _latencyFromJson, toJson: _latencyToJson) required this.latency,  List<ToolCall> toolCalls = const <ToolCall>[],  Map<String, String> metadata = const <String, String>{}}): _toolCalls = toolCalls,_metadata = metadata;
   factory _AiResponse.fromJson(Map<String, dynamic> json) => _$AiResponseFromJson(json);
 
 @override final  String text;
 @override final  String modelId;
 @override@JsonKey(name: 'latencyMs', fromJson: _latencyFromJson, toJson: _latencyToJson) final  Duration latency;
+ final  List<ToolCall> _toolCalls;
+@override@JsonKey() List<ToolCall> get toolCalls {
+  if (_toolCalls is EqualUnmodifiableListView) return _toolCalls;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_toolCalls);
+}
+
  final  Map<String, String> _metadata;
 @override@JsonKey() Map<String, String> get metadata {
   if (_metadata is EqualUnmodifiableMapView) return _metadata;
@@ -245,18 +253,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _AiResponse&&(identical(other.text, text) || other.text == text)&&(identical(other.modelId, modelId) || other.modelId == modelId)&&(identical(other.latency, latency) || other.latency == latency)&&const DeepCollectionEquality().equals(other.metadata, _metadata));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _AiResponse&&(identical(other.text, text) || other.text == text)&&(identical(other.modelId, modelId) || other.modelId == modelId)&&(identical(other.latency, latency) || other.latency == latency)&&const DeepCollectionEquality().equals(other.toolCalls, _toolCalls)&&const DeepCollectionEquality().equals(other.metadata, _metadata));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,text,modelId,latency,const DeepCollectionEquality().hash(_metadata));
+    return Object.hash(runtimeType,text,modelId,latency,const DeepCollectionEquality().hash(_toolCalls),const DeepCollectionEquality().hash(_metadata));
 }
 
 @override
 String toString() {
-    return 'AiResponse(text: $text, modelId: $modelId, latency: $latency, metadata: $metadata)';
+    return 'AiResponse(text: $text, modelId: $modelId, latency: $latency, toolCalls: $toolCalls, metadata: $metadata)';
 }
 
 
@@ -267,7 +275,7 @@ abstract mixin class _$AiResponseCopyWith<$Res> implements $AiResponseCopyWith<$
   factory _$AiResponseCopyWith(_AiResponse value, $Res Function(_AiResponse) _then) = __$AiResponseCopyWithImpl;
 @override @useResult
 $Res call({
- String text, String modelId,@JsonKey(name: 'latencyMs', fromJson: _latencyFromJson, toJson: _latencyToJson) Duration latency, Map<String, String> metadata
+ String text, String modelId,@JsonKey(name: 'latencyMs', fromJson: _latencyFromJson, toJson: _latencyToJson) Duration latency, List<ToolCall> toolCalls, Map<String, String> metadata
 });
 
 
@@ -284,12 +292,13 @@ class __$AiResponseCopyWithImpl<$Res>
 
 /// Create a copy of AiResponse
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? text = null,Object? modelId = null,Object? latency = null,Object? metadata = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? text = null,Object? modelId = null,Object? latency = null,Object? toolCalls = null,Object? metadata = null,}) {
   return _then(_AiResponse(
 text: null == text ? _self.text : text // ignore: cast_nullable_to_non_nullable
 as String,modelId: null == modelId ? _self.modelId : modelId // ignore: cast_nullable_to_non_nullable
 as String,latency: null == latency ? _self.latency : latency // ignore: cast_nullable_to_non_nullable
-as Duration,metadata: null == metadata ? _self._metadata : metadata // ignore: cast_nullable_to_non_nullable
+as Duration,toolCalls: null == toolCalls ? _self._toolCalls : toolCalls // ignore: cast_nullable_to_non_nullable
+as List<ToolCall>,metadata: null == metadata ? _self._metadata : metadata // ignore: cast_nullable_to_non_nullable
 as Map<String, String>,
   ));
 }

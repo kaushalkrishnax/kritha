@@ -31,7 +31,10 @@ class AiRequestValidator {
     var seenConversationTurn = false;
     for (var index = 0; index < messages.length; index++) {
       final message = messages[index];
-      if (message.text.trim().isEmpty) {
+      final hasStructuredTurn =
+          (message.role == AiRole.assistant && message.toolCalls.isNotEmpty) ||
+          (message.role == AiRole.tool && message.toolResults.isNotEmpty);
+      if (message.text.trim().isEmpty && !hasStructuredTurn) {
         throw InvalidRequestException(
           'Message ${index + 1} must not be empty.',
         );
@@ -48,7 +51,7 @@ class AiRequestValidator {
     }
 
     final last = messages.last;
-    if (last.role != AiRole.user) {
+    if (last.role != AiRole.user && last.role != AiRole.tool) {
       throw const InvalidRequestException(
         'An inference request must end with a user message.',
       );

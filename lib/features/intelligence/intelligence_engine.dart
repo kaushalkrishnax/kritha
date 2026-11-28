@@ -14,6 +14,7 @@ import '../models/model_record_store.dart';
 import 'intelligence_exception.dart';
 import '../models/setup/model_artifact_storage.dart';
 import 'usage_tracking_provider.dart';
+import 'tools/tool_execution_pipeline.dart';
 
 /// Configured intelligence layer snapshot; does not imply successful inference.
 class IntelligenceStatus {
@@ -59,6 +60,7 @@ class IntelligenceEngine {
     required this.documentsPath,
     this.validator = const AiRequestValidator(),
     this.activeModelResolver,
+    this.toolPipeline,
   });
 
   final ModelRepository modelRepository;
@@ -66,6 +68,7 @@ class IntelligenceEngine {
   final Future<String> documentsPath;
   final AiRequestValidator validator;
   final Future<String?> Function(AiTaskId task)? activeModelResolver;
+  final ToolExecutionPipeline? toolPipeline;
 
   final Map<String, InferenceProvider> _instances = {};
 
@@ -110,6 +113,13 @@ class IntelligenceEngine {
     _validate(request);
     final providerModel = await _resolveProviderModel(request);
     final provider = await _providerFor(providerModel.providerId);
+    final pipeline = toolPipeline;
+    if (pipeline != null) {
+      return pipeline.run(
+        request: request,
+        generate: (turnRequest) => provider.generate(turnRequest, providerModel),
+      );
+    }
     return provider.generate(request, providerModel);
   }
 
@@ -118,6 +128,15 @@ class IntelligenceEngine {
     _validate(request);
     final providerModel = await _resolveProviderModel(request);
     final provider = await _providerFor(providerModel.providerId);
+    final pipeline = toolPipeline;
+    if (pipeline != null) {
+      yield* pipeline.stream(
+        request: request,
+        streamGenerate: (turnRequest) =>
+            provider.stream(turnRequest, providerModel),
+      );
+      return;
+    }
     await for (final response in provider.stream(request, providerModel)) {
       yield response;
     }
