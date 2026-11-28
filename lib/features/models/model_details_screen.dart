@@ -8,6 +8,8 @@ import 'package:hugeicons/hugeicons.dart';
 
 import '../../core/external_links.dart';
 import '../../core/theme.dart';
+import '../../data/app_database.dart';
+import '../../models/model_record.dart';
 import '../../widgets/back_navigation.dart';
 import '../../widgets/context_menu.dart';
 import '../../widgets/skeleton.dart';
@@ -831,9 +833,24 @@ class _ModelSetupCard extends ConsumerWidget {
 
   final ModelDetails details;
 
+  ModelRecord? _findInstalledBase(ActiveModelsState? active) {
+    if (active == null) return null;
+    for (final model in active.models.values) {
+      if (model.providerId == localLitertlmProviderId &&
+          model.isBaseModel &&
+          (model.externalModelId == details.model.id ||
+              model.metadata['repositoryId'] == details.model.id)) {
+        return model;
+      }
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final facts = _facts();
+    final installed = _findInstalledBase(ref.watch(activeModelsProvider).value);
+    final isInstalled = installed != null;
     return WorkspaceCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -879,8 +896,13 @@ class _ModelSetupCard extends ConsumerWidget {
           Align(
             alignment: Alignment.centerRight,
             child: FilledButton.icon(
+              key: ValueKey(isInstalled ? 'manage-model-btn' : 'setup-model-btn'),
               onPressed: () async {
-                await showModelSetupWizard(context, details: details);
+                await showModelSetupWizard(
+                  context,
+                  details: details,
+                  managedModel: installed,
+                );
                 if (!context.mounted) return;
                 ref.invalidate(activeModelsProvider);
               },
@@ -897,7 +919,7 @@ class _ModelSetupCard extends ConsumerWidget {
                 size: 16,
                 color: KrithaColors.textOnAccent,
               ),
-              label: const Text('Setup Now'),
+              label: Text(isInstalled ? 'Manage' : 'Setup'),
             ),
           ),
         ],

@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../data/app_database.dart';
 import '../../../models/model_record.dart';
+import '../../intelligence/models/task_registry.dart';
 import '../catalogue/catalogue_model.dart';
 import '../catalogue/model_task_derivation.dart';
 import 'action_preferences.dart';
@@ -54,6 +55,7 @@ class ModelSetupWizardController extends ChangeNotifier {
     required this.assessor,
     this.downloader,
     this.store,
+    this.database,
     this.actionPreferences,
     ModelArtifactStorageFactory? storageFactory,
     String? configurationId,
@@ -65,18 +67,27 @@ class ModelSetupWizardController extends ChangeNotifier {
        _stages = [
          for (final stage in ModelSetupStage.values)
            ModelSetupStageProgress(stage: stage),
-       ];
+       ] {
+    final initial = managedModel != null && managedModel!.tasks.isNotEmpty
+        ? [for (final t in managedModel!.tasks) t.task]
+        : [for (final t in deriveTaskMetadata(details.model).declarations) t.task];
+    _selectedTasks = initial.isEmpty ? [AiTaskId.textGeneration] : initial;
+  }
 
   final ModelDetails details;
   final ModelSetupAssessor assessor;
   final ModelArtifactDownloader? downloader;
   final ModelRepository? store;
+  final AppDatabase? database;
   final ActionPreferenceStore? actionPreferences;
   final String configurationId;
   final ModelArtifactStorageFactory _storageFactory;
 
   /// Existing local model opened through Manage Setup; null for new setups.
   final ModelRecord? managedModel;
+
+  bool get isVariantEditMode => managedModel?.isVariant ?? false;
+  bool get isBaseEditMode => !isVariantEditMode;
 
   static String _newConfigurationId(ModelDetails details) {
     final base = (details.commitSha ?? details.branch).trim();
@@ -105,6 +116,23 @@ class ModelSetupWizardController extends ChangeNotifier {
   String? _savedConfigurationId;
   DateTime? _createdAt;
   List<ModelArtifactRecord> _managedArtifacts = const [];
+  List<ResolvedModelArtifact> _managedResolvedArtifacts = const [];
+  final Set<String> _removedBaseArtifactIds = {};
+  late List<AiTaskId> _selectedTasks;
+
+  List<AiTaskId> get selectedTasks => List.unmodifiable(_selectedTasks);
+
+  void setSelectedTasks(List<AiTaskId> tasks) {
+    _selectedTasks = List.of(tasks);
+    _saveError = null;
+    _notify();
+  }
+
+  Future<int> dependentVariantOverrideCount(String artifactId) async {
+    final db = database;
+    if (db == null || isVariantEditMode) return 0;
+    return db.countOverridesForBaseArtifact(artifactId);
+  }
 
   List<ModelSetupStageProgress> get stages => List.unmodifiable(_stages);
   ModelSetupAssessment? get assessment => _assessment;
@@ -240,7 +268,11 @@ class ModelSetupWizardController extends ChangeNotifier {
   }
 
   /// Saving requires complete row configuration, independent of downloads.
-  bool get canSaveConfiguration => !_saving && !_running && saveIssue == null;
+  bool get canSaveConfiguration =>
+      !_saving &&
+      !_running &&
+      _selectedTasks.isNotEmpty &&
+      saveIssue == null;
 
   /// Testing requires artifacts on disk, not just saved configuration.
   bool get canTestArtifacts => !_saving && artifactsComplete;
@@ -312,11 +344,13 @@ class ModelSetupWizardController extends ChangeNotifier {
     if (store != null) {
       try {
         final resolved = await store!.artifactsFor(model.id);
+        _managedResolvedArtifacts = resolved;
         _managedArtifacts = [
           for (final artifact in resolved)
-            if (!artifact.inherited) artifact.record,
+            if (model.isVariant || !artifact.inherited) artifact.record,
         ];
       } on Object {
+        _managedResolvedArtifacts = const [];
         _managedArtifacts = const [];
       }
     }
@@ -345,6 +379,28 @@ class ModelSetupWizardController extends ChangeNotifier {
 
     if (managed != null && _managedArtifacts.isNotEmpty) {
       final storage = _storageFor(rootPath: _artifactRootPath ?? '');
+      if (managed.isVariant && _managedResolvedArtifacts.isNotEmpty) {
+        _artifacts = List.unmodifiable([
+          for (final resolved in _managedResolvedArtifacts)
+            _artifactRowFromRecord(
+              resolved.record,
+              resolved.inherited
+                  ? _storageFor(
+                      rootPath: FileModelArtifactStorage.rootFor(
+                        documentsPath:
+                            _assessment?.runtimeConstraints?.storagePath ??
+                            _assessment?.runtime?.documentsPath ??
+                            '',
+                        modelId: resolved.storageKey ?? managed.externalModelId,
+                        suffix: resolved.ownerSuffix,
+                      ),
+                    )
+                  : storage,
+              inherited: resolved.inherited,
+            ),
+        ]);
+        return;
+      }
       _artifacts = List.unmodifiable([
         for (final record in _managedArtifacts)
           _artifactRowFromRecord(record, storage),
@@ -414,8 +470,9 @@ class ModelSetupWizardController extends ChangeNotifier {
 
   ModelArtifactRow _artifactRowFromRecord(
     ModelArtifactRecord record,
-    ModelArtifactStorage? storage,
-  ) {
+    ModelArtifactStorage? storage, {
+    bool inherited = false,
+  }) {
     ModelArtifactKind kind = ModelArtifactKind.helper;
     for (final value in ModelArtifactKind.values) {
       if (value.name == record.kind) {
@@ -453,6 +510,8 @@ class ModelSetupWizardController extends ChangeNotifier {
             : record.externalPath,
         targetPath: record.targetPath ?? record.externalPath,
         selected: record.enabled,
+        inherited: inherited,
+        baseArtifactId: inherited ? record.id : null,
         sizeBytes: record.sizeBytes,
       ),
       storage,
@@ -550,7 +609,17 @@ class ModelSetupWizardController extends ChangeNotifier {
   void toggleArtifactSelected(String id) {
     final row = _rowById(id);
     if (row == null) return;
-    _replaceRow(row.copyWith(selected: !row.selected));
+    final nextSelected = !row.selected;
+    _replaceRow(row.copyWith(selected: nextSelected));
+    if (row.inherited && isVariantEditMode && database != null) {
+      unawaited(
+        database!.setVariantArtifactOverride(
+          managedModel!.id,
+          row.baseArtifactId ?? row.id,
+          nextSelected,
+        ),
+      );
+    }
     _notify();
   }
 
@@ -588,9 +657,12 @@ class ModelSetupWizardController extends ChangeNotifier {
 
   Future<void> removeArtifactRow(String id) async {
     final row = _rowById(id);
-    if (row == null) return;
+    if (row == null || row.inherited) return;
     if (row.hasLocalCopy) {
       await _deleteQuietly(row.localPath!);
+    }
+    if (isBaseEditMode) {
+      _removedBaseArtifactIds.add(row.id);
     }
     _artifacts = List.unmodifiable(_artifacts.where((item) => item.id != id));
     _saveError = null;
@@ -925,7 +997,6 @@ class ModelSetupWizardController extends ChangeNotifier {
       final existingId = _savedConfigurationId ?? managed?.id;
       final id = existingId ?? const Uuid().v4();
       final created = _createdAt ??= managed?.createdAt ?? now;
-      final taskMetadata = deriveTaskMetadata(details.model);
       await store.saveModel(
         ModelRecord(
           id: id,
@@ -939,17 +1010,42 @@ class ModelSetupWizardController extends ChangeNotifier {
             if (managed != null) ...managed.metadata,
             'repositoryId': details.model.id,
           },
-          tasks: managed != null && managed.tasks.isNotEmpty
-              ? managed.tasks
-              : taskMetadata.declarations,
+          tasks: [
+            for (final task in _selectedTasks)
+              TaskDeclaration(
+                task: task,
+                confidence: TaskMetadataConfidence.explicit,
+                source: managed != null
+                    ? TaskMetadataSource.manual
+                    : TaskMetadataSource.huggingFace,
+              ),
+          ],
           createdAt: created,
           updatedAt: now,
         ),
         artifacts: [
           for (var index = 0; index < _artifacts.length; index++)
-            _artifactRecord(_artifacts[index], id, index),
+            if (!_artifacts[index].inherited)
+              _artifactRecord(_artifacts[index], id, index),
         ],
       );
+      if (isVariantEditMode && database != null) {
+        for (final row in _artifacts) {
+          if (row.inherited) {
+            await database!.setVariantArtifactOverride(
+              id,
+              row.baseArtifactId ?? row.id,
+              row.selected,
+            );
+          }
+        }
+      }
+      if (isBaseEditMode && database != null && _removedBaseArtifactIds.isNotEmpty) {
+        for (final removedId in _removedBaseArtifactIds) {
+          await database!.deleteOverridesForBaseArtifact(removedId);
+        }
+        _removedBaseArtifactIds.clear();
+      }
       _savedConfigurationId = id;
       return true;
     } on Object catch (error) {

@@ -287,26 +287,34 @@ class IntelligenceEngine {
   Future<String?> _resolveModelPath(ModelRecord model) async {
     final docPath = await documentsPath;
     if (docPath.trim().isEmpty) return null;
-    final artifacts = await modelRepository.artifactsFor(model.id);
-    final resolved = ModelArtifactStorageResolver(docPath).resolve(
-      artifacts,
+    await FileModelArtifactStorage.migrateLegacyFlatDirectoryIfNeeded(
+      documentsPath: docPath,
+      modelId: model.externalModelId,
+      isSystemLocked: model.isSystemLocked,
     );
-    final readySelectedWeights = resolved.where(
+    final artifacts = await modelRepository.artifactsFor(model.id);
+    final resolver = ModelArtifactStorageResolver(docPath);
+    final effective = resolver.resolveEffective(artifacts);
+    final missing = resolver.missingRequiredArtifacts(effective);
+    if (missing.isNotEmpty) {
+      final firstMissing = missing.first;
+      final label =
+          firstMissing.artifact.targetPath ?? firstMissing.artifact.externalPath;
+      throw ProviderUnavailableException(
+        'Missing required local model artifact "$label". Open Manage Artifacts to restore or re-download.',
+        providerId: model.providerId,
+      );
+    }
+    final readySelectedWeights = effective.where(
       (file) =>
           file.selected && file.exists && file.artifact.kind == 'weights',
     );
     if (readySelectedWeights.isNotEmpty) {
       return readySelectedWeights.first.absolutePath;
     }
-    final readyWeights = resolved.where(
-      (file) => file.exists && file.artifact.kind == 'weights',
-    );
-    if (readyWeights.isNotEmpty) return readyWeights.first.absolutePath;
-    final readyAny = resolved.where((file) => file.selected && file.exists);
+    final readyAny = effective.where((file) => file.selected && file.exists);
     if (readyAny.isNotEmpty) return readyAny.first.absolutePath;
-    final weights = resolved.where((file) => file.artifact.kind == 'weights');
-    final target = weights.isNotEmpty ? weights.first : resolved.firstOrNull;
-    return target?.absolutePath;
+    return null;
   }
 
   Set<InferenceCapability> _capabilitiesFor(List<TaskDeclaration> tasks) {
@@ -327,14 +335,5 @@ class IntelligenceEngine {
     for (final provider in instances) {
       await provider.dispose();
     }
-  }
-}
-
-extension _FirstOrNull<E> on Iterable<E> {
-  E? get firstOrNull {
-    for (final item in this) {
-      return item;
-    }
-    return null;
   }
 }

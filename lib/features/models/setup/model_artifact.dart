@@ -21,6 +21,8 @@ class ModelArtifactRow {
     this.localPath,
     this.error,
     this.sizeBytes,
+    this.inherited = false,
+    this.baseArtifactId,
   });
 
   final String id;
@@ -36,6 +38,8 @@ class ModelArtifactRow {
   final String? localPath;
   final String? error;
   final int? sizeBytes;
+  final bool inherited;
+  final String? baseArtifactId;
 
   bool get isRepository =>
       sourceType == ModelArtifactSourceType.repository &&
@@ -113,6 +117,8 @@ class ModelArtifactRow {
     Object? localPath = _unset,
     Object? error = _unset,
     Object? sizeBytes = _unset,
+    bool? inherited,
+    Object? baseArtifactId = _unset,
   }) {
     return ModelArtifactRow(
       id: id,
@@ -140,6 +146,10 @@ class ModelArtifactRow {
       sizeBytes: identical(sizeBytes, _unset)
           ? this.sizeBytes
           : sizeBytes as int?,
+      inherited: inherited ?? this.inherited,
+      baseArtifactId: identical(baseArtifactId, _unset)
+          ? this.baseArtifactId
+          : baseArtifactId as String?,
     );
   }
 }

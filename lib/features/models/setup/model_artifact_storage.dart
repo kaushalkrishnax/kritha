@@ -120,9 +120,46 @@ class FileModelArtifactStorage implements ModelArtifactStorage {
   static String _safeSegment(String value) {
     final cleaned = value
         .trim()
+        .replaceAll('..', '_')
+        .replaceAll(RegExp(r'[/\\]+'), '_')
         .replaceAll(RegExp(r'[^A-Za-z0-9._-]+'), '_')
-        .replaceAll(RegExp(r'^_+|_+$'), '');
+        .replaceAll(RegExp(r'^[._]+|[._]+$'), '');
     return cleaned.isEmpty ? 'configuration' : cleaned;
+  }
+
+  // Migrates legacy flat <models-root>/<sanitized-model-id>/* files into default/
+  // when no default/ subdirectory exists yet.
+  static Future<bool> migrateLegacyFlatDirectoryIfNeeded({
+    required String documentsPath,
+    required String modelId,
+    bool isSystemLocked = false,
+  }) async {
+    if (isSystemLocked || documentsPath.trim().isEmpty) return false;
+    final modelDir = Directory(
+      [documentsPath.trim(), 'model_artifacts', _safeSegment(modelId)].join(
+        Platform.pathSeparator,
+      ),
+    );
+    if (!await modelDir.exists()) return false;
+    final defaultDir = Directory(
+      [modelDir.path, 'default'].join(Platform.pathSeparator),
+    );
+    if (await defaultDir.exists()) return false;
+
+    final entries = await modelDir.list(followLinks: false).toList();
+    final legacyFiles = entries.whereType<File>().toList(growable: false);
+    if (legacyFiles.isEmpty) return false;
+
+    await defaultDir.create(recursive: true);
+    for (final file in legacyFiles) {
+      final name = file.uri.pathSegments.lastWhere(
+        (s) => s.isNotEmpty,
+        orElse: () => 'artifact.bin',
+      );
+      final target = [defaultDir.path, name].join(Platform.pathSeparator);
+      await file.rename(target);
+    }
+    return true;
   }
 }
 
@@ -161,6 +198,26 @@ class ModelArtifactStorageResolver {
   ) {
     return List.unmodifiable([
       for (final artifact in artifacts) _resolveOne(artifact),
+    ]);
+  }
+
+  // Resolves only the effective artifacts enabled for a base model or variant.
+  List<ResolvedModelArtifactFile> resolveEffective(
+    List<ResolvedModelArtifact> artifacts,
+  ) {
+    return List.unmodifiable([
+      for (final artifact in artifacts)
+        if (artifact.record.enabled) _resolveOne(artifact),
+    ]);
+  }
+
+  // Validates that all selected effective artifacts exist on disk.
+  List<ResolvedModelArtifactFile> missingRequiredArtifacts(
+    List<ResolvedModelArtifactFile> effectiveFiles,
+  ) {
+    return List.unmodifiable([
+      for (final file in effectiveFiles)
+        if (file.selected && (!file.exists || file.absolutePath.isEmpty)) file,
     ]);
   }
 

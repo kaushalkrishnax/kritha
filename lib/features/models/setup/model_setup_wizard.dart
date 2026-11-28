@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/providers.dart';
 import '../../../core/theme.dart';
 import '../../../models/model_record.dart';
 import '../../../widgets/create_popup.dart';
@@ -61,6 +62,7 @@ class _ModelSetupWizardState extends ConsumerState<ModelSetupWizard> {
       assessor: ref.read(modelSetupAssessorProvider),
       downloader: ref.read(modelArtifactDownloaderProvider),
       store: ref.read(modelRepositoryProvider),
+      database: ref.read(databaseProvider),
       actionPreferences: ref.read(actionPreferenceStoreProvider),
       configurationId: widget.configurationId,
       managedModel: widget.managedModel,
@@ -78,13 +80,17 @@ class _ModelSetupWizardState extends ConsumerState<ModelSetupWizard> {
   }
 
   String get _title => switch (_controller.stepIndex) {
-    1 => 'Manage Artifacts',
+    1 => _controller.isVariantEditMode
+        ? 'Manage Variant Artifacts'
+        : 'Manage Artifacts',
     _ => 'Model Setup Wizard',
   };
 
   String? get _subtitle => switch (_controller.stepIndex) {
     0 => 'Checking the device, runtime and artifacts required for this model.',
-    1 => 'Review, select and download the files required for this model.',
+    1 => _controller.isVariantEditMode
+        ? 'Toggle inherited default files or add variant-specific files.'
+        : 'Review, select and download the files required for this model.',
     _ => null,
   };
 

@@ -822,6 +822,19 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
+  Future<int> countOverridesForBaseArtifact(String baseArtifactId) async {
+    final rows = await (select(
+      modelArtifactOverrides,
+    )..where((row) => row.baseArtifactId.equals(baseArtifactId))).get();
+    return rows.length;
+  }
+
+  Future<void> deleteOverridesForBaseArtifact(String baseArtifactId) async {
+    await (delete(
+      modelArtifactOverrides,
+    )..where((row) => row.baseArtifactId.equals(baseArtifactId))).go();
+  }
+
   Future<List<ModelArtifactRecord>> _ownArtifacts(String modelId) async {
     final rows =
         await (select(modelArtifacts)

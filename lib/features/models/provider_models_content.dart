@@ -1005,14 +1005,50 @@ class _ExpandableVariantCardState
               ],
             ],
             SizedBox(height: KrithaSpacing.s10),
-            Align(
-              alignment: Alignment.centerRight,
-              child: FilledButton(
-                onPressed: widget.isLocal && _selectedTasks.isEmpty
-                    ? null
-                    : _saveVariant,
-                child: const Text('Save Variant'),
-              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                if (widget.isLocal) ...[
+                  OutlinedButton(
+                    key: ValueKey('manage-variant-artifacts-${widget.variant.id}'),
+                    onPressed: () async {
+                      final repoId =
+                          widget.baseModel.metadata['repositoryId']
+                              as String? ??
+                          widget.baseModel.externalModelId;
+                      try {
+                        final details = await ref
+                            .read(modelCatalogueProvider)
+                            .details(repoId);
+                        if (!context.mounted) return;
+                        await showModelSetupWizard(
+                          context,
+                          details: details,
+                          managedModel: widget.variant,
+                        );
+                        ref.invalidate(activeModelsProvider);
+                      } on Object {
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Could not open variant artifacts.',
+                            ),
+                          ),
+                        );
+                      }
+                    },
+                    child: const Text('Manage Artifacts'),
+                  ),
+                  SizedBox(width: KrithaSpacing.s8),
+                ],
+                FilledButton(
+                  onPressed: widget.isLocal && _selectedTasks.isEmpty
+                      ? null
+                      : _saveVariant,
+                  child: const Text('Save Variant'),
+                ),
+              ],
             ),
           ],
         ],

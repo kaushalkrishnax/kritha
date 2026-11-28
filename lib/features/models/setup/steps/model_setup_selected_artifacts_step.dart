@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/theme.dart';
 import '../../../../widgets/create_popup.dart';
 import '../../catalogue/catalogue_model.dart';
+import '../../widgets/task_tag_editor.dart';
 import '../action_preferences.dart';
 import '../model_artifact.dart';
 import '../model_setup_assessment.dart';
@@ -106,6 +107,39 @@ class _ModelSetupSelectedArtifactsStepState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (controller.isVariantEditMode) ...[
+                  Container(
+                    padding: EdgeInsets.all(KrithaSpacing.s10),
+                    decoration: BoxDecoration(
+                      color: KrithaColors.bgTertiary,
+                      borderRadius: BorderRadius.circular(KrithaRadius.sm),
+                      border: Border.all(color: KrithaColors.borderSubtle),
+                    ),
+                    child: Text(
+                      'Variant Mode: Inherited default files are read-only. '
+                      'Toggle checkboxes to override for this variant, or add variant-specific files.',
+                      style: TextStyle(
+                        fontSize: KrithaText.sizeXs,
+                        color: KrithaColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                  SizedBox(height: KrithaSpacing.s12),
+                ],
+                Text(
+                  'Canonical Task Tags',
+                  style: TextStyle(
+                    fontSize: KrithaText.sizeXs,
+                    fontWeight: FontWeight.w600,
+                    color: KrithaColors.textSecondary,
+                  ),
+                ),
+                SizedBox(height: KrithaSpacing.s6),
+                TaskTagEditor(
+                  selectedTasks: controller.selectedTasks,
+                  onChanged: controller.setSelectedTasks,
+                ),
+                SizedBox(height: KrithaSpacing.s12),
                 for (
                   var index = 0;
                   index < ModelArtifactKind.values.length;
@@ -897,15 +931,21 @@ class _ArtifactActions {
   }
 
   Future<void> _removeRow(BuildContext context) async {
-    if (row.selected) {
+    if (row.inherited) return;
+    final overrideCount = await controller.dependentVariantOverrideCount(row.id);
+    if (!context.mounted) return;
+    if (row.selected || overrideCount > 0) {
       final copy = row.hasLocalCopy ? ' Its local copy will be deleted.' : '';
+      final variantNote = overrideCount > 0
+          ? ' $overrideCount variant override${overrideCount == 1 ? '' : 's'} referencing this file will also be cleaned up.'
+          : '';
       final confirmed = await _confirmArtifactAction(
         context,
         controller: controller,
         preferenceKey: ActionPreferenceKeys.removeArtifactRow,
         title: 'Remove ${_fileName(row)}?',
         message:
-            'The selected artifact row will be removed from this configuration.$copy',
+            'The selected artifact row will be removed from this configuration.$copy$variantNote',
         confirmLabel: 'Remove',
       );
       if (!confirmed) return;
@@ -914,6 +954,7 @@ class _ArtifactActions {
   }
 
   Future<void> _deleteCopy(BuildContext context) async {
+    if (row.inherited) return;
     final confirmed = await _confirmArtifactAction(
       context,
       controller: controller,
