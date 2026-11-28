@@ -145,7 +145,7 @@ class _MockDatabase extends AppDatabase {
   @override
   Future<void> deleteArtifactsForModel(String modelId) async {}
   @override
-  Future<void> deleteModelRecord(String id) async {}
+  Future<void> deleteModelRecord(String id, {bool allowSystemLocked = false}) async {}
   @override
   Future<void> deleteModelsForProvider(String providerId) async {}
   @override
@@ -218,19 +218,19 @@ class _FakeLiteRtLmEngine implements LiteRtLmEngine {
   Future<void> initialize() async {}
 
   @override
-  Future<String> complete({
+  Future<lite.Message> complete({
     required lite.ConversationConfig conversation,
     required lite.Message message,
   }) async {
-    return 'ok';
+    return lite.Message.modelText('ok');
   }
 
   @override
-  Stream<String> stream({
+  Stream<lite.Message> stream({
     required lite.ConversationConfig conversation,
     required lite.Message message,
   }) async* {
-    yield 'ok';
+    yield lite.Message.modelText('ok');
   }
 
   @override

@@ -21,7 +21,9 @@ import 'widgets/composer/composer_controller.dart';
 import 'widgets/message_list.dart';
 
 class ChatScreen extends ConsumerStatefulWidget {
-  const ChatScreen({super.key});
+  const ChatScreen({super.key, this.showOnboardingSpotlight = false});
+
+  final bool showOnboardingSpotlight;
 
   @override
   ConsumerState<ChatScreen> createState() => _ChatScreenState();
@@ -31,9 +33,53 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   final _scrollController = ScrollController();
   bool _dockedSidebarOpen = true;
+  bool _spotlightVisible = false;
+  Timer? _typewriterTimer;
+
+  static const _starterPrompt =
+      'Hey Kritha! What can you help me with today?';
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.showOnboardingSpotlight) {
+      _spotlightVisible = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _startOnboardingTypewriter();
+      });
+    }
+  }
+
+  void _startOnboardingTypewriter() {
+    _typewriterTimer?.cancel();
+    var index = 0;
+    ref.read(composerProvider.notifier).setDraftText('');
+    _typewriterTimer = Timer.periodic(const Duration(milliseconds: 28), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      index += 1;
+      if (index > _starterPrompt.length) {
+        timer.cancel();
+        return;
+      }
+      ref
+          .read(composerProvider.notifier)
+          .setDraftText(_starterPrompt.substring(0, index));
+    });
+  }
+
+  void _dismissSpotlight() {
+    _typewriterTimer?.cancel();
+    if (_spotlightVisible) {
+      setState(() => _spotlightVisible = false);
+    }
+  }
 
   @override
   void dispose() {
+    _typewriterTimer?.cancel();
     _scrollController.dispose();
     super.dispose();
   }
@@ -347,6 +393,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   Widget build(BuildContext context) {
     watchKrithaPalette(context);
     ref.listen(chatControllerProvider, (previous, next) {
+      final prevSending = previous?.value?.sending ?? false;
+      final nextSending = next.value?.sending ?? false;
+      if (!prevSending && nextSending && _spotlightVisible) {
+        _dismissSpotlight();
+      }
       final previousState = previous?.value;
       final nextState = next.value;
       final previousCount = previousState?.messages.length ?? 0;
@@ -391,6 +442,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             onReplyRetry: () =>
                 ref.read(chatControllerProvider.notifier).retryReply(),
             sidebarOpen: isDocked ? _dockedSidebarOpen : null,
+            spotlightVisible: _spotlightVisible,
+            onDismissSpotlight: _dismissSpotlight,
           );
 
           if (!isDocked) {
@@ -499,6 +552,8 @@ class _ChatArea extends StatefulWidget {
     required this.onRetry,
     required this.onReplyRetry,
     this.sidebarOpen,
+    this.spotlightVisible = false,
+    this.onDismissSpotlight,
   });
 
   final KrithaViewport viewport;
@@ -506,6 +561,8 @@ class _ChatArea extends StatefulWidget {
   final ScrollController scrollController;
   final VoidCallback onMenu;
   final VoidCallback onNewChat;
+  final VoidCallback? onDismissSpotlight;
+  final bool spotlightVisible;
   final void Function(BuildContext buttonContext) onChatMenu;
   final VoidCallback onRetry;
   final VoidCallback onReplyRetry;
@@ -583,6 +640,85 @@ class _ChatAreaState extends State<_ChatArea> {
                     _ChatError(error: error, onRetry: widget.onRetry),
               ),
             ),
+            if (chat.value?.activeToolName != null)
+              Positioned(
+                left: KrithaSpacing.s16,
+                right: KrithaSpacing.s16,
+                bottom: _composerHeight + KrithaSpacing.s12,
+                child: Center(
+                  child: Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: KrithaSpacing.s12,
+                      vertical: KrithaSpacing.s6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: KrithaColors.bgSurface,
+                      borderRadius: BorderRadius.circular(KrithaRadius.full),
+                      border: Border.all(color: KrithaColors.borderSubtle),
+                    ),
+                    child: Text(
+                      'Running ${chat.value!.activeToolName}...',
+                      style: TextStyle(
+                        fontSize: KrithaText.sizeXs,
+                        color: KrithaColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            if (widget.onDismissSpotlight != null && widget.spotlightVisible)
+              Positioned(
+                right: KrithaSpacing.s20,
+                bottom: _composerHeight + KrithaSpacing.s16,
+                child: Material(
+                  color: Colors.transparent,
+                  child: Container(
+                    constraints: const BoxConstraints(maxWidth: 260),
+                    padding: EdgeInsets.all(KrithaSpacing.s12),
+                    decoration: BoxDecoration(
+                      color: KrithaColors.bgSurface,
+                      borderRadius: BorderRadius.circular(KrithaRadius.base),
+                      border: Border.all(color: KrithaColors.accentBlue),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.22),
+                          blurRadius: 16,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Tap Send to start your first chat',
+                          style: TextStyle(
+                            fontSize: KrithaText.sizeSm,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        SizedBox(height: KrithaSpacing.s4),
+                        Text(
+                          'Your starter prompt is ready in the composer.',
+                          style: TextStyle(
+                            fontSize: KrithaText.sizeXs,
+                            color: KrithaColors.textMuted,
+                          ),
+                        ),
+                        SizedBox(height: KrithaSpacing.s8),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton(
+                            onPressed: widget.onDismissSpotlight,
+                            child: const Text('Skip'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             Positioned(
               top: 0,
               left: 0,

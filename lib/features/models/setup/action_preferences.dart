@@ -9,6 +9,8 @@ abstract final class ActionPreferenceKeys {
   static const deleteAllArtifacts = 'artifact.deleteAll';
   static const removeArtifactRow = 'artifact.removeRow';
   static const replaceArtifactSource = 'artifact.replace';
+  static const taskTagEditConfirmation = 'model.taskTagEditConfirmation';
+  static const onboardingCompleted = 'app.onboardingCompleted';
 }
 
 /// Persistence boundary for per-action choices such as muted confirmations.

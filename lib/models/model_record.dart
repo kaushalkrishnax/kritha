@@ -20,6 +20,7 @@ class ModelRecord {
     this.publisher,
     this.metadata = const {},
     this.tasks = const [],
+    this.isSystemLocked = false,
   });
 
   final String id;
@@ -33,11 +34,14 @@ class ModelRecord {
   final String? publisher;
   final Map<String, dynamic> metadata;
   final List<TaskDeclaration> tasks;
+  final bool isSystemLocked;
   final DateTime createdAt;
   final DateTime updatedAt;
 
   bool get isVariant => parentModelId != null;
   bool get isBaseModel => parentModelId == null;
+  String get routingDisplayId =>
+      suffix == null || suffix!.isEmpty ? externalModelId : '$externalModelId-$suffix';
 
   ModelRecord copyWith({
     String? displayName,
@@ -46,6 +50,7 @@ class ModelRecord {
     String? publisher,
     Map<String, dynamic>? metadata,
     List<TaskDeclaration>? tasks,
+    bool? isSystemLocked,
     DateTime? updatedAt,
   }) {
     return ModelRecord(
@@ -58,6 +63,7 @@ class ModelRecord {
       publisher: publisher ?? this.publisher,
       metadata: metadata ?? this.metadata,
       tasks: tasks ?? this.tasks,
+      isSystemLocked: isSystemLocked ?? this.isSystemLocked,
       createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );

@@ -1608,6 +1608,21 @@ class $ModelsTable extends Models with TableInfo<$ModelsTable, Model> {
     requiredDuringInsert: false,
     defaultValue: const Constant('[]'),
   );
+  static const VerificationMeta _isSystemLockedMeta = const VerificationMeta(
+    'isSystemLocked',
+  );
+  @override
+  late final GeneratedColumn<bool> isSystemLocked = GeneratedColumn<bool>(
+    'is_system_locked',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_system_locked" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -1641,6 +1656,7 @@ class $ModelsTable extends Models with TableInfo<$ModelsTable, Model> {
     publisher,
     metadataJson,
     taskJson,
+    isSystemLocked,
     createdAt,
     updatedAt,
   ];
@@ -1727,6 +1743,15 @@ class $ModelsTable extends Models with TableInfo<$ModelsTable, Model> {
         taskJson.isAcceptableOrUnknown(data['task_json']!, _taskJsonMeta),
       );
     }
+    if (data.containsKey('is_system_locked')) {
+      context.handle(
+        _isSystemLockedMeta,
+        isSystemLocked.isAcceptableOrUnknown(
+          data['is_system_locked']!,
+          _isSystemLockedMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -1792,6 +1817,10 @@ class $ModelsTable extends Models with TableInfo<$ModelsTable, Model> {
         DriftSqlType.string,
         data['${effectivePrefix}task_json'],
       )!,
+      isSystemLocked: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_system_locked'],
+      )!,
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -1819,6 +1848,7 @@ class Model extends DataClass implements Insertable<Model> {
   final String? publisher;
   final String metadataJson;
   final String taskJson;
+  final bool isSystemLocked;
   final DateTime createdAt;
   final DateTime updatedAt;
   const Model({
@@ -1831,6 +1861,7 @@ class Model extends DataClass implements Insertable<Model> {
     this.publisher,
     required this.metadataJson,
     required this.taskJson,
+    required this.isSystemLocked,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -1852,6 +1883,7 @@ class Model extends DataClass implements Insertable<Model> {
     }
     map['metadata_json'] = Variable<String>(metadataJson);
     map['task_json'] = Variable<String>(taskJson);
+    map['is_system_locked'] = Variable<bool>(isSystemLocked);
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
@@ -1874,6 +1906,7 @@ class Model extends DataClass implements Insertable<Model> {
           : Value(publisher),
       metadataJson: Value(metadataJson),
       taskJson: Value(taskJson),
+      isSystemLocked: Value(isSystemLocked),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
     );
@@ -1894,6 +1927,7 @@ class Model extends DataClass implements Insertable<Model> {
       publisher: serializer.fromJson<String?>(json['publisher']),
       metadataJson: serializer.fromJson<String>(json['metadataJson']),
       taskJson: serializer.fromJson<String>(json['taskJson']),
+      isSystemLocked: serializer.fromJson<bool>(json['isSystemLocked']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
@@ -1911,6 +1945,7 @@ class Model extends DataClass implements Insertable<Model> {
       'publisher': serializer.toJson<String?>(publisher),
       'metadataJson': serializer.toJson<String>(metadataJson),
       'taskJson': serializer.toJson<String>(taskJson),
+      'isSystemLocked': serializer.toJson<bool>(isSystemLocked),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
@@ -1926,6 +1961,7 @@ class Model extends DataClass implements Insertable<Model> {
     Value<String?> publisher = const Value.absent(),
     String? metadataJson,
     String? taskJson,
+    bool? isSystemLocked,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) => Model(
@@ -1940,6 +1976,7 @@ class Model extends DataClass implements Insertable<Model> {
     publisher: publisher.present ? publisher.value : this.publisher,
     metadataJson: metadataJson ?? this.metadataJson,
     taskJson: taskJson ?? this.taskJson,
+    isSystemLocked: isSystemLocked ?? this.isSystemLocked,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -1964,6 +2001,9 @@ class Model extends DataClass implements Insertable<Model> {
           ? data.metadataJson.value
           : this.metadataJson,
       taskJson: data.taskJson.present ? data.taskJson.value : this.taskJson,
+      isSystemLocked: data.isSystemLocked.present
+          ? data.isSystemLocked.value
+          : this.isSystemLocked,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -1981,6 +2021,7 @@ class Model extends DataClass implements Insertable<Model> {
           ..write('publisher: $publisher, ')
           ..write('metadataJson: $metadataJson, ')
           ..write('taskJson: $taskJson, ')
+          ..write('isSystemLocked: $isSystemLocked, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -1998,6 +2039,7 @@ class Model extends DataClass implements Insertable<Model> {
     publisher,
     metadataJson,
     taskJson,
+    isSystemLocked,
     createdAt,
     updatedAt,
   );
@@ -2014,6 +2056,7 @@ class Model extends DataClass implements Insertable<Model> {
           other.publisher == this.publisher &&
           other.metadataJson == this.metadataJson &&
           other.taskJson == this.taskJson &&
+          other.isSystemLocked == this.isSystemLocked &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
 }
@@ -2028,6 +2071,7 @@ class ModelsCompanion extends UpdateCompanion<Model> {
   final Value<String?> publisher;
   final Value<String> metadataJson;
   final Value<String> taskJson;
+  final Value<bool> isSystemLocked;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
@@ -2041,6 +2085,7 @@ class ModelsCompanion extends UpdateCompanion<Model> {
     this.publisher = const Value.absent(),
     this.metadataJson = const Value.absent(),
     this.taskJson = const Value.absent(),
+    this.isSystemLocked = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -2055,6 +2100,7 @@ class ModelsCompanion extends UpdateCompanion<Model> {
     this.publisher = const Value.absent(),
     this.metadataJson = const Value.absent(),
     this.taskJson = const Value.absent(),
+    this.isSystemLocked = const Value.absent(),
     required DateTime createdAt,
     required DateTime updatedAt,
     this.rowid = const Value.absent(),
@@ -2074,6 +2120,7 @@ class ModelsCompanion extends UpdateCompanion<Model> {
     Expression<String>? publisher,
     Expression<String>? metadataJson,
     Expression<String>? taskJson,
+    Expression<bool>? isSystemLocked,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
@@ -2088,6 +2135,7 @@ class ModelsCompanion extends UpdateCompanion<Model> {
       if (publisher != null) 'publisher': publisher,
       if (metadataJson != null) 'metadata_json': metadataJson,
       if (taskJson != null) 'task_json': taskJson,
+      if (isSystemLocked != null) 'is_system_locked': isSystemLocked,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
@@ -2104,6 +2152,7 @@ class ModelsCompanion extends UpdateCompanion<Model> {
     Value<String?>? publisher,
     Value<String>? metadataJson,
     Value<String>? taskJson,
+    Value<bool>? isSystemLocked,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
     Value<int>? rowid,
@@ -2118,6 +2167,7 @@ class ModelsCompanion extends UpdateCompanion<Model> {
       publisher: publisher ?? this.publisher,
       metadataJson: metadataJson ?? this.metadataJson,
       taskJson: taskJson ?? this.taskJson,
+      isSystemLocked: isSystemLocked ?? this.isSystemLocked,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
@@ -2154,6 +2204,9 @@ class ModelsCompanion extends UpdateCompanion<Model> {
     if (taskJson.present) {
       map['task_json'] = Variable<String>(taskJson.value);
     }
+    if (isSystemLocked.present) {
+      map['is_system_locked'] = Variable<bool>(isSystemLocked.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -2178,6 +2231,7 @@ class ModelsCompanion extends UpdateCompanion<Model> {
           ..write('publisher: $publisher, ')
           ..write('metadataJson: $metadataJson, ')
           ..write('taskJson: $taskJson, ')
+          ..write('isSystemLocked: $isSystemLocked, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
@@ -2896,6 +2950,392 @@ class ModelArtifactsCompanion extends UpdateCompanion<ModelArtifact> {
   }
 }
 
+class $ModelArtifactOverridesTable extends ModelArtifactOverrides
+    with TableInfo<$ModelArtifactOverridesTable, ModelArtifactOverrideRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ModelArtifactOverridesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _variantIdMeta = const VerificationMeta(
+    'variantId',
+  );
+  @override
+  late final GeneratedColumn<String> variantId = GeneratedColumn<String>(
+    'variant_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES models (id)',
+    ),
+  );
+  static const VerificationMeta _baseArtifactIdMeta = const VerificationMeta(
+    'baseArtifactId',
+  );
+  @override
+  late final GeneratedColumn<String> baseArtifactId = GeneratedColumn<String>(
+    'base_artifact_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES model_artifacts (id)',
+    ),
+  );
+  static const VerificationMeta _enabledMeta = const VerificationMeta(
+    'enabled',
+  );
+  @override
+  late final GeneratedColumn<bool> enabled = GeneratedColumn<bool>(
+    'enabled',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("enabled" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    variantId,
+    baseArtifactId,
+    enabled,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'model_artifact_overrides';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ModelArtifactOverrideRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('variant_id')) {
+      context.handle(
+        _variantIdMeta,
+        variantId.isAcceptableOrUnknown(data['variant_id']!, _variantIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_variantIdMeta);
+    }
+    if (data.containsKey('base_artifact_id')) {
+      context.handle(
+        _baseArtifactIdMeta,
+        baseArtifactId.isAcceptableOrUnknown(
+          data['base_artifact_id']!,
+          _baseArtifactIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_baseArtifactIdMeta);
+    }
+    if (data.containsKey('enabled')) {
+      context.handle(
+        _enabledMeta,
+        enabled.isAcceptableOrUnknown(data['enabled']!, _enabledMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {variantId, baseArtifactId},
+  ];
+  @override
+  ModelArtifactOverrideRow map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ModelArtifactOverrideRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      variantId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}variant_id'],
+      )!,
+      baseArtifactId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}base_artifact_id'],
+      )!,
+      enabled: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}enabled'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $ModelArtifactOverridesTable createAlias(String alias) {
+    return $ModelArtifactOverridesTable(attachedDatabase, alias);
+  }
+}
+
+class ModelArtifactOverrideRow extends DataClass
+    implements Insertable<ModelArtifactOverrideRow> {
+  final String id;
+  final String variantId;
+  final String baseArtifactId;
+  final bool enabled;
+  final DateTime updatedAt;
+  const ModelArtifactOverrideRow({
+    required this.id,
+    required this.variantId,
+    required this.baseArtifactId,
+    required this.enabled,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['variant_id'] = Variable<String>(variantId);
+    map['base_artifact_id'] = Variable<String>(baseArtifactId);
+    map['enabled'] = Variable<bool>(enabled);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  ModelArtifactOverridesCompanion toCompanion(bool nullToAbsent) {
+    return ModelArtifactOverridesCompanion(
+      id: Value(id),
+      variantId: Value(variantId),
+      baseArtifactId: Value(baseArtifactId),
+      enabled: Value(enabled),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory ModelArtifactOverrideRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ModelArtifactOverrideRow(
+      id: serializer.fromJson<String>(json['id']),
+      variantId: serializer.fromJson<String>(json['variantId']),
+      baseArtifactId: serializer.fromJson<String>(json['baseArtifactId']),
+      enabled: serializer.fromJson<bool>(json['enabled']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'variantId': serializer.toJson<String>(variantId),
+      'baseArtifactId': serializer.toJson<String>(baseArtifactId),
+      'enabled': serializer.toJson<bool>(enabled),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  ModelArtifactOverrideRow copyWith({
+    String? id,
+    String? variantId,
+    String? baseArtifactId,
+    bool? enabled,
+    DateTime? updatedAt,
+  }) => ModelArtifactOverrideRow(
+    id: id ?? this.id,
+    variantId: variantId ?? this.variantId,
+    baseArtifactId: baseArtifactId ?? this.baseArtifactId,
+    enabled: enabled ?? this.enabled,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  ModelArtifactOverrideRow copyWithCompanion(
+    ModelArtifactOverridesCompanion data,
+  ) {
+    return ModelArtifactOverrideRow(
+      id: data.id.present ? data.id.value : this.id,
+      variantId: data.variantId.present ? data.variantId.value : this.variantId,
+      baseArtifactId: data.baseArtifactId.present
+          ? data.baseArtifactId.value
+          : this.baseArtifactId,
+      enabled: data.enabled.present ? data.enabled.value : this.enabled,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ModelArtifactOverrideRow(')
+          ..write('id: $id, ')
+          ..write('variantId: $variantId, ')
+          ..write('baseArtifactId: $baseArtifactId, ')
+          ..write('enabled: $enabled, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, variantId, baseArtifactId, enabled, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ModelArtifactOverrideRow &&
+          other.id == this.id &&
+          other.variantId == this.variantId &&
+          other.baseArtifactId == this.baseArtifactId &&
+          other.enabled == this.enabled &&
+          other.updatedAt == this.updatedAt);
+}
+
+class ModelArtifactOverridesCompanion
+    extends UpdateCompanion<ModelArtifactOverrideRow> {
+  final Value<String> id;
+  final Value<String> variantId;
+  final Value<String> baseArtifactId;
+  final Value<bool> enabled;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const ModelArtifactOverridesCompanion({
+    this.id = const Value.absent(),
+    this.variantId = const Value.absent(),
+    this.baseArtifactId = const Value.absent(),
+    this.enabled = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ModelArtifactOverridesCompanion.insert({
+    required String id,
+    required String variantId,
+    required String baseArtifactId,
+    this.enabled = const Value.absent(),
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       variantId = Value(variantId),
+       baseArtifactId = Value(baseArtifactId),
+       updatedAt = Value(updatedAt);
+  static Insertable<ModelArtifactOverrideRow> custom({
+    Expression<String>? id,
+    Expression<String>? variantId,
+    Expression<String>? baseArtifactId,
+    Expression<bool>? enabled,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (variantId != null) 'variant_id': variantId,
+      if (baseArtifactId != null) 'base_artifact_id': baseArtifactId,
+      if (enabled != null) 'enabled': enabled,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ModelArtifactOverridesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? variantId,
+    Value<String>? baseArtifactId,
+    Value<bool>? enabled,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return ModelArtifactOverridesCompanion(
+      id: id ?? this.id,
+      variantId: variantId ?? this.variantId,
+      baseArtifactId: baseArtifactId ?? this.baseArtifactId,
+      enabled: enabled ?? this.enabled,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (variantId.present) {
+      map['variant_id'] = Variable<String>(variantId.value);
+    }
+    if (baseArtifactId.present) {
+      map['base_artifact_id'] = Variable<String>(baseArtifactId.value);
+    }
+    if (enabled.present) {
+      map['enabled'] = Variable<bool>(enabled.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ModelArtifactOverridesCompanion(')
+          ..write('id: $id, ')
+          ..write('variantId: $variantId, ')
+          ..write('baseArtifactId: $baseArtifactId, ')
+          ..write('enabled: $enabled, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $ModelSettingsTable extends ModelSettings
     with TableInfo<$ModelSettingsTable, ModelSetting> {
   @override
@@ -3429,6 +3869,532 @@ class ModelSettingsCompanion extends UpdateCompanion<ModelSetting> {
   }
 }
 
+class $CustomToolsTable extends CustomTools
+    with TableInfo<$CustomToolsTable, CustomToolRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CustomToolsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _descriptionMeta = const VerificationMeta(
+    'description',
+  );
+  @override
+  late final GeneratedColumn<String> description = GeneratedColumn<String>(
+    'description',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _parametersJsonMeta = const VerificationMeta(
+    'parametersJson',
+  );
+  @override
+  late final GeneratedColumn<String> parametersJson = GeneratedColumn<String>(
+    'parameters_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('{}'),
+  );
+  static const VerificationMeta _endpointOrActionMeta = const VerificationMeta(
+    'endpointOrAction',
+  );
+  @override
+  late final GeneratedColumn<String> endpointOrAction = GeneratedColumn<String>(
+    'endpoint_or_action',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _enabledMeta = const VerificationMeta(
+    'enabled',
+  );
+  @override
+  late final GeneratedColumn<bool> enabled = GeneratedColumn<bool>(
+    'enabled',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("enabled" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    name,
+    description,
+    parametersJson,
+    endpointOrAction,
+    enabled,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'custom_tools';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CustomToolRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('description')) {
+      context.handle(
+        _descriptionMeta,
+        description.isAcceptableOrUnknown(
+          data['description']!,
+          _descriptionMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_descriptionMeta);
+    }
+    if (data.containsKey('parameters_json')) {
+      context.handle(
+        _parametersJsonMeta,
+        parametersJson.isAcceptableOrUnknown(
+          data['parameters_json']!,
+          _parametersJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('endpoint_or_action')) {
+      context.handle(
+        _endpointOrActionMeta,
+        endpointOrAction.isAcceptableOrUnknown(
+          data['endpoint_or_action']!,
+          _endpointOrActionMeta,
+        ),
+      );
+    }
+    if (data.containsKey('enabled')) {
+      context.handle(
+        _enabledMeta,
+        enabled.isAcceptableOrUnknown(data['enabled']!, _enabledMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {name},
+  ];
+  @override
+  CustomToolRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CustomToolRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      description: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}description'],
+      )!,
+      parametersJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}parameters_json'],
+      )!,
+      endpointOrAction: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}endpoint_or_action'],
+      )!,
+      enabled: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}enabled'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $CustomToolsTable createAlias(String alias) {
+    return $CustomToolsTable(attachedDatabase, alias);
+  }
+}
+
+class CustomToolRow extends DataClass implements Insertable<CustomToolRow> {
+  final String id;
+  final String name;
+  final String description;
+  final String parametersJson;
+  final String endpointOrAction;
+  final bool enabled;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const CustomToolRow({
+    required this.id,
+    required this.name,
+    required this.description,
+    required this.parametersJson,
+    required this.endpointOrAction,
+    required this.enabled,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['name'] = Variable<String>(name);
+    map['description'] = Variable<String>(description);
+    map['parameters_json'] = Variable<String>(parametersJson);
+    map['endpoint_or_action'] = Variable<String>(endpointOrAction);
+    map['enabled'] = Variable<bool>(enabled);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  CustomToolsCompanion toCompanion(bool nullToAbsent) {
+    return CustomToolsCompanion(
+      id: Value(id),
+      name: Value(name),
+      description: Value(description),
+      parametersJson: Value(parametersJson),
+      endpointOrAction: Value(endpointOrAction),
+      enabled: Value(enabled),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory CustomToolRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CustomToolRow(
+      id: serializer.fromJson<String>(json['id']),
+      name: serializer.fromJson<String>(json['name']),
+      description: serializer.fromJson<String>(json['description']),
+      parametersJson: serializer.fromJson<String>(json['parametersJson']),
+      endpointOrAction: serializer.fromJson<String>(json['endpointOrAction']),
+      enabled: serializer.fromJson<bool>(json['enabled']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'name': serializer.toJson<String>(name),
+      'description': serializer.toJson<String>(description),
+      'parametersJson': serializer.toJson<String>(parametersJson),
+      'endpointOrAction': serializer.toJson<String>(endpointOrAction),
+      'enabled': serializer.toJson<bool>(enabled),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  CustomToolRow copyWith({
+    String? id,
+    String? name,
+    String? description,
+    String? parametersJson,
+    String? endpointOrAction,
+    bool? enabled,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) => CustomToolRow(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    description: description ?? this.description,
+    parametersJson: parametersJson ?? this.parametersJson,
+    endpointOrAction: endpointOrAction ?? this.endpointOrAction,
+    enabled: enabled ?? this.enabled,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  CustomToolRow copyWithCompanion(CustomToolsCompanion data) {
+    return CustomToolRow(
+      id: data.id.present ? data.id.value : this.id,
+      name: data.name.present ? data.name.value : this.name,
+      description: data.description.present
+          ? data.description.value
+          : this.description,
+      parametersJson: data.parametersJson.present
+          ? data.parametersJson.value
+          : this.parametersJson,
+      endpointOrAction: data.endpointOrAction.present
+          ? data.endpointOrAction.value
+          : this.endpointOrAction,
+      enabled: data.enabled.present ? data.enabled.value : this.enabled,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CustomToolRow(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('description: $description, ')
+          ..write('parametersJson: $parametersJson, ')
+          ..write('endpointOrAction: $endpointOrAction, ')
+          ..write('enabled: $enabled, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    name,
+    description,
+    parametersJson,
+    endpointOrAction,
+    enabled,
+    createdAt,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CustomToolRow &&
+          other.id == this.id &&
+          other.name == this.name &&
+          other.description == this.description &&
+          other.parametersJson == this.parametersJson &&
+          other.endpointOrAction == this.endpointOrAction &&
+          other.enabled == this.enabled &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class CustomToolsCompanion extends UpdateCompanion<CustomToolRow> {
+  final Value<String> id;
+  final Value<String> name;
+  final Value<String> description;
+  final Value<String> parametersJson;
+  final Value<String> endpointOrAction;
+  final Value<bool> enabled;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const CustomToolsCompanion({
+    this.id = const Value.absent(),
+    this.name = const Value.absent(),
+    this.description = const Value.absent(),
+    this.parametersJson = const Value.absent(),
+    this.endpointOrAction = const Value.absent(),
+    this.enabled = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CustomToolsCompanion.insert({
+    required String id,
+    required String name,
+    required String description,
+    this.parametersJson = const Value.absent(),
+    this.endpointOrAction = const Value.absent(),
+    this.enabled = const Value.absent(),
+    required DateTime createdAt,
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       name = Value(name),
+       description = Value(description),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt);
+  static Insertable<CustomToolRow> custom({
+    Expression<String>? id,
+    Expression<String>? name,
+    Expression<String>? description,
+    Expression<String>? parametersJson,
+    Expression<String>? endpointOrAction,
+    Expression<bool>? enabled,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (name != null) 'name': name,
+      if (description != null) 'description': description,
+      if (parametersJson != null) 'parameters_json': parametersJson,
+      if (endpointOrAction != null) 'endpoint_or_action': endpointOrAction,
+      if (enabled != null) 'enabled': enabled,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CustomToolsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? name,
+    Value<String>? description,
+    Value<String>? parametersJson,
+    Value<String>? endpointOrAction,
+    Value<bool>? enabled,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return CustomToolsCompanion(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      description: description ?? this.description,
+      parametersJson: parametersJson ?? this.parametersJson,
+      endpointOrAction: endpointOrAction ?? this.endpointOrAction,
+      enabled: enabled ?? this.enabled,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (description.present) {
+      map['description'] = Variable<String>(description.value);
+    }
+    if (parametersJson.present) {
+      map['parameters_json'] = Variable<String>(parametersJson.value);
+    }
+    if (endpointOrAction.present) {
+      map['endpoint_or_action'] = Variable<String>(endpointOrAction.value);
+    }
+    if (enabled.present) {
+      map['enabled'] = Variable<bool>(enabled.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CustomToolsCompanion(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('description: $description, ')
+          ..write('parametersJson: $parametersJson, ')
+          ..write('endpointOrAction: $endpointOrAction, ')
+          ..write('enabled: $enabled, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -3439,7 +4405,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $ProvidersTable providers = $ProvidersTable(this);
   late final $ModelsTable models = $ModelsTable(this);
   late final $ModelArtifactsTable modelArtifacts = $ModelArtifactsTable(this);
+  late final $ModelArtifactOverridesTable modelArtifactOverrides =
+      $ModelArtifactOverridesTable(this);
   late final $ModelSettingsTable modelSettings = $ModelSettingsTable(this);
+  late final $CustomToolsTable customTools = $CustomToolsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -3451,7 +4420,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     providers,
     models,
     modelArtifacts,
+    modelArtifactOverrides,
     modelSettings,
+    customTools,
   ];
 }
 
@@ -4422,6 +5393,7 @@ typedef $$ModelsTableCreateCompanionBuilder = ModelsCompanion Function({
   Value<String?> publisher,
   Value<String> metadataJson,
   Value<String> taskJson,
+  Value<bool> isSystemLocked,
   required DateTime createdAt,
   required DateTime updatedAt,
   Value<int> rowid,
@@ -4436,6 +5408,7 @@ typedef $$ModelsTableUpdateCompanionBuilder = ModelsCompanion Function({
   Value<String?> publisher,
   Value<String> metadataJson,
   Value<String> taskJson,
+  Value<bool> isSystemLocked,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
   Value<int> rowid,
@@ -4492,6 +5465,31 @@ final class $$ModelsTableReferences
     ).filter((f) => f.modelId.id.sqlEquals($_itemColumn<String>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_modelArtifactsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $ModelArtifactOverridesTable,
+    List<ModelArtifactOverrideRow>
+  >
+  _modelArtifactOverridesRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.modelArtifactOverrides,
+        aliasName: 'models__id__model_artifact_overrides__variant_id',
+      );
+
+  $$ModelArtifactOverridesTableProcessedTableManager
+  get modelArtifactOverridesRefs {
+    final manager = $$ModelArtifactOverridesTableTableManager(
+      $_db,
+      $_db.modelArtifactOverrides,
+    ).filter((f) => f.variantId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _modelArtifactOverridesRefsTable($_db),
+    );
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -4557,6 +5555,11 @@ class $$ModelsTableFilterComposer
 
   ColumnFilters<String> get taskJson => $composableBuilder(
     column: $table.taskJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isSystemLocked => $composableBuilder(
+    column: $table.isSystemLocked,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4641,6 +5644,32 @@ class $$ModelsTableFilterComposer
     return f(composer);
   }
 
+  Expression<bool> modelArtifactOverridesRefs(
+    Expression<bool> Function($$ModelArtifactOverridesTableFilterComposer f) f,
+  ) {
+    final $$ModelArtifactOverridesTableFilterComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.modelArtifactOverrides,
+          getReferencedColumn: (t) => t.variantId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ModelArtifactOverridesTableFilterComposer(
+                $db: $db,
+                $table: $db.modelArtifactOverrides,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+
   Expression<bool> modelSettingsRefs(
     Expression<bool> Function($$ModelSettingsTableFilterComposer f) f,
   ) {
@@ -4708,6 +5737,11 @@ class $$ModelsTableOrderingComposer
 
   ColumnOrderings<String> get taskJson => $composableBuilder(
     column: $table.taskJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isSystemLocked => $composableBuilder(
+    column: $table.isSystemLocked,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -4804,6 +5838,11 @@ class $$ModelsTableAnnotationComposer
   GeneratedColumn<String> get taskJson =>
       $composableBuilder(column: $table.taskJson, builder: (column) => column);
 
+  GeneratedColumn<bool> get isSystemLocked => $composableBuilder(
+    column: $table.isSystemLocked,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
 
@@ -4881,6 +5920,32 @@ class $$ModelsTableAnnotationComposer
     return f(composer);
   }
 
+  Expression<T> modelArtifactOverridesRefs<T extends Object>(
+    Expression<T> Function($$ModelArtifactOverridesTableAnnotationComposer a) f,
+  ) {
+    final $$ModelArtifactOverridesTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.modelArtifactOverrides,
+          getReferencedColumn: (t) => t.variantId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ModelArtifactOverridesTableAnnotationComposer(
+                $db: $db,
+                $table: $db.modelArtifactOverrides,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+
   Expression<T> modelSettingsRefs<T extends Object>(
     Expression<T> Function($$ModelSettingsTableAnnotationComposer a) f,
   ) {
@@ -4924,6 +5989,7 @@ class $$ModelsTableTableManager
             bool providerId,
             bool parentModelId,
             bool modelArtifactsRefs,
+            bool modelArtifactOverridesRefs,
             bool modelSettingsRefs,
           })
         > {
@@ -4949,6 +6015,7 @@ class $$ModelsTableTableManager
                 Value<String?> publisher = const Value.absent(),
                 Value<String> metadataJson = const Value.absent(),
                 Value<String> taskJson = const Value.absent(),
+                Value<bool> isSystemLocked = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -4962,6 +6029,7 @@ class $$ModelsTableTableManager
                 publisher: publisher,
                 metadataJson: metadataJson,
                 taskJson: taskJson,
+                isSystemLocked: isSystemLocked,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -4977,6 +6045,7 @@ class $$ModelsTableTableManager
                 Value<String?> publisher = const Value.absent(),
                 Value<String> metadataJson = const Value.absent(),
                 Value<String> taskJson = const Value.absent(),
+                Value<bool> isSystemLocked = const Value.absent(),
                 required DateTime createdAt,
                 required DateTime updatedAt,
                 Value<int> rowid = const Value.absent(),
@@ -4990,6 +6059,7 @@ class $$ModelsTableTableManager
                 publisher: publisher,
                 metadataJson: metadataJson,
                 taskJson: taskJson,
+                isSystemLocked: isSystemLocked,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -5007,12 +6077,14 @@ class $$ModelsTableTableManager
                 providerId = false,
                 parentModelId = false,
                 modelArtifactsRefs = false,
+                modelArtifactOverridesRefs = false,
                 modelSettingsRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
                     if (modelArtifactsRefs) db.modelArtifacts,
+                    if (modelArtifactOverridesRefs) db.modelArtifactOverrides,
                     if (modelSettingsRefs) db.modelSettings,
                   ],
                   addJoins:
@@ -5078,6 +6150,26 @@ class $$ModelsTableTableManager
                           referencedColumn: 'model_id',
                           typedResults: items,
                         ),
+                      if (modelArtifactOverridesRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Model,
+                          $ModelsTable,
+                          ModelArtifactOverrideRow,
+                          $ModelArtifactOverridesTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ModelsTableReferences
+                              ._modelArtifactOverridesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ModelsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).modelArtifactOverridesRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'variant_id',
+                          typedResults: items,
+                        ),
                       if (modelSettingsRefs)
                         await $_getPrefetchedDataByColumns<
                           Model,
@@ -5122,6 +6214,7 @@ typedef $$ModelsTableProcessedTableManager =
         bool providerId,
         bool parentModelId,
         bool modelArtifactsRefs,
+        bool modelArtifactOverridesRefs,
         bool modelSettingsRefs,
       })
     >;
@@ -5180,6 +6273,32 @@ final class $$ModelArtifactsTableReferences
     if (item == null) return manager;
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $ModelArtifactOverridesTable,
+    List<ModelArtifactOverrideRow>
+  >
+  _modelArtifactOverridesRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.modelArtifactOverrides,
+        aliasName:
+            'model_artifacts__id__model_artifact_overrides__base_artifact_id',
+      );
+
+  $$ModelArtifactOverridesTableProcessedTableManager
+  get modelArtifactOverridesRefs {
+    final manager = $$ModelArtifactOverridesTableTableManager(
+      $_db,
+      $_db.modelArtifactOverrides,
+    ).filter((f) => f.baseArtifactId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _modelArtifactOverridesRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
     );
   }
 }
@@ -5269,6 +6388,32 @@ class $$ModelArtifactsTableFilterComposer
           ),
     );
     return composer;
+  }
+
+  Expression<bool> modelArtifactOverridesRefs(
+    Expression<bool> Function($$ModelArtifactOverridesTableFilterComposer f) f,
+  ) {
+    final $$ModelArtifactOverridesTableFilterComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.modelArtifactOverrides,
+          getReferencedColumn: (t) => t.baseArtifactId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ModelArtifactOverridesTableFilterComposer(
+                $db: $db,
+                $table: $db.modelArtifactOverrides,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
   }
 }
 
@@ -5430,6 +6575,32 @@ class $$ModelArtifactsTableAnnotationComposer
     );
     return composer;
   }
+
+  Expression<T> modelArtifactOverridesRefs<T extends Object>(
+    Expression<T> Function($$ModelArtifactOverridesTableAnnotationComposer a) f,
+  ) {
+    final $$ModelArtifactOverridesTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.modelArtifactOverrides,
+          getReferencedColumn: (t) => t.baseArtifactId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ModelArtifactOverridesTableAnnotationComposer(
+                $db: $db,
+                $table: $db.modelArtifactOverrides,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$ModelArtifactsTableTableManager
@@ -5445,7 +6616,10 @@ class $$ModelArtifactsTableTableManager
           $$ModelArtifactsTableUpdateCompanionBuilder,
           (ModelArtifact, $$ModelArtifactsTableReferences),
           ModelArtifact,
-          PrefetchHooks Function({bool modelId})
+          PrefetchHooks Function({
+            bool modelId,
+            bool modelArtifactOverridesRefs,
+          })
         > {
   $$ModelArtifactsTableTableManager(
     _$AppDatabase db,
@@ -5528,7 +6702,444 @@ class $$ModelArtifactsTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({modelId = false}) {
+          prefetchHooksCallback:
+              ({modelId = false, modelArtifactOverridesRefs = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (modelArtifactOverridesRefs) db.modelArtifactOverrides,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (modelId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.modelId,
+                            referencedTable: $$ModelArtifactsTableReferences
+                                ._modelIdTable(db),
+                            referencedColumn: $$ModelArtifactsTableReferences
+                                ._modelIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (modelArtifactOverridesRefs)
+                        await $_getPrefetchedDataByColumns<
+                          ModelArtifact,
+                          $ModelArtifactsTable,
+                          ModelArtifactOverrideRow,
+                          $ModelArtifactOverridesTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ModelArtifactsTableReferences
+                              ._modelArtifactOverridesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ModelArtifactsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).modelArtifactOverridesRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'base_artifact_id',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$ModelArtifactsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ModelArtifactsTable,
+      ModelArtifact,
+      $$ModelArtifactsTableFilterComposer,
+      $$ModelArtifactsTableOrderingComposer,
+      $$ModelArtifactsTableAnnotationComposer,
+      $$ModelArtifactsTableCreateCompanionBuilder,
+      $$ModelArtifactsTableUpdateCompanionBuilder,
+      (ModelArtifact, $$ModelArtifactsTableReferences),
+      ModelArtifact,
+      PrefetchHooks Function({bool modelId, bool modelArtifactOverridesRefs})
+    >;
+typedef $$ModelArtifactOverridesTableCreateCompanionBuilder =
+    ModelArtifactOverridesCompanion Function({
+      required String id,
+      required String variantId,
+      required String baseArtifactId,
+      Value<bool> enabled,
+      required DateTime updatedAt,
+      Value<int> rowid,
+    });
+typedef $$ModelArtifactOverridesTableUpdateCompanionBuilder =
+    ModelArtifactOverridesCompanion Function({
+      Value<String> id,
+      Value<String> variantId,
+      Value<String> baseArtifactId,
+      Value<bool> enabled,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+final class $$ModelArtifactOverridesTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $ModelArtifactOverridesTable,
+          ModelArtifactOverrideRow
+        > {
+  $$ModelArtifactOverridesTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $ModelsTable _variantIdTable(_$AppDatabase db) =>
+      db.models.createAlias('model_artifact_overrides__variant_id__models__id');
+
+  $$ModelsTableProcessedTableManager get variantId {
+    final $_column = $_itemColumn<String>('variant_id')!;
+
+    final manager = $$ModelsTableTableManager(
+      $_db,
+      $_db.models,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_variantIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $ModelArtifactsTable _baseArtifactIdTable(_$AppDatabase db) =>
+      db.modelArtifacts.createAlias(
+        'model_artifact_overrides__base_artifact_id__model_artifacts__id',
+      );
+
+  $$ModelArtifactsTableProcessedTableManager get baseArtifactId {
+    final $_column = $_itemColumn<String>('base_artifact_id')!;
+
+    final manager = $$ModelArtifactsTableTableManager(
+      $_db,
+      $_db.modelArtifacts,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_baseArtifactIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$ModelArtifactOverridesTableFilterComposer
+    extends Composer<_$AppDatabase, $ModelArtifactOverridesTable> {
+  $$ModelArtifactOverridesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get enabled => $composableBuilder(
+    column: $table.enabled,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$ModelsTableFilterComposer get variantId {
+    final $$ModelsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.variantId,
+      referencedTable: $db.models,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ModelsTableFilterComposer(
+            $db: $db,
+            $table: $db.models,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ModelArtifactsTableFilterComposer get baseArtifactId {
+    final $$ModelArtifactsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.baseArtifactId,
+      referencedTable: $db.modelArtifacts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ModelArtifactsTableFilterComposer(
+            $db: $db,
+            $table: $db.modelArtifacts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ModelArtifactOverridesTableOrderingComposer
+    extends Composer<_$AppDatabase, $ModelArtifactOverridesTable> {
+  $$ModelArtifactOverridesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get enabled => $composableBuilder(
+    column: $table.enabled,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$ModelsTableOrderingComposer get variantId {
+    final $$ModelsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.variantId,
+      referencedTable: $db.models,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ModelsTableOrderingComposer(
+            $db: $db,
+            $table: $db.models,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ModelArtifactsTableOrderingComposer get baseArtifactId {
+    final $$ModelArtifactsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.baseArtifactId,
+      referencedTable: $db.modelArtifacts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ModelArtifactsTableOrderingComposer(
+            $db: $db,
+            $table: $db.modelArtifacts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ModelArtifactOverridesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ModelArtifactOverridesTable> {
+  $$ModelArtifactOverridesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<bool> get enabled =>
+      $composableBuilder(column: $table.enabled, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  $$ModelsTableAnnotationComposer get variantId {
+    final $$ModelsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.variantId,
+      referencedTable: $db.models,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ModelsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.models,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ModelArtifactsTableAnnotationComposer get baseArtifactId {
+    final $$ModelArtifactsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.baseArtifactId,
+      referencedTable: $db.modelArtifacts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ModelArtifactsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.modelArtifacts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ModelArtifactOverridesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ModelArtifactOverridesTable,
+          ModelArtifactOverrideRow,
+          $$ModelArtifactOverridesTableFilterComposer,
+          $$ModelArtifactOverridesTableOrderingComposer,
+          $$ModelArtifactOverridesTableAnnotationComposer,
+          $$ModelArtifactOverridesTableCreateCompanionBuilder,
+          $$ModelArtifactOverridesTableUpdateCompanionBuilder,
+          (ModelArtifactOverrideRow, $$ModelArtifactOverridesTableReferences),
+          ModelArtifactOverrideRow,
+          PrefetchHooks Function({bool variantId, bool baseArtifactId})
+        > {
+  $$ModelArtifactOverridesTableTableManager(
+    _$AppDatabase db,
+    $ModelArtifactOverridesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ModelArtifactOverridesTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$ModelArtifactOverridesTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$ModelArtifactOverridesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> variantId = const Value.absent(),
+                Value<String> baseArtifactId = const Value.absent(),
+                Value<bool> enabled = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ModelArtifactOverridesCompanion(
+                id: id,
+                variantId: variantId,
+                baseArtifactId: baseArtifactId,
+                enabled: enabled,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String variantId,
+                required String baseArtifactId,
+                Value<bool> enabled = const Value.absent(),
+                required DateTime updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => ModelArtifactOverridesCompanion.insert(
+                id: id,
+                variantId: variantId,
+                baseArtifactId: baseArtifactId,
+                enabled: enabled,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $ModelArtifactOverridesTable,
+                    ModelArtifactOverrideRow
+                  >(table),
+                  $$ModelArtifactOverridesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({variantId = false, baseArtifactId = false}) {
             return PrefetchHooks(
               db: db,
               explicitlyWatchedTables: [],
@@ -5548,15 +7159,28 @@ class $$ModelArtifactsTableTableManager
                       dynamic
                     >
                   >(state) {
-                    if (modelId) {
+                    if (variantId) {
                       state = state.withJoin(
                         currentTable: table,
-                        currentColumn: table.modelId,
-                        referencedTable: $$ModelArtifactsTableReferences
-                            ._modelIdTable(db),
-                        referencedColumn: $$ModelArtifactsTableReferences
-                            ._modelIdTable(db)
-                            .id,
+                        currentColumn: table.variantId,
+                        referencedTable: $$ModelArtifactOverridesTableReferences
+                            ._variantIdTable(db),
+                        referencedColumn:
+                            $$ModelArtifactOverridesTableReferences
+                                ._variantIdTable(db)
+                                .id,
+                      ) as T;
+                    }
+                    if (baseArtifactId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.baseArtifactId,
+                        referencedTable: $$ModelArtifactOverridesTableReferences
+                            ._baseArtifactIdTable(db),
+                        referencedColumn:
+                            $$ModelArtifactOverridesTableReferences
+                                ._baseArtifactIdTable(db)
+                                .id,
                       ) as T;
                     }
 
@@ -5571,19 +7195,19 @@ class $$ModelArtifactsTableTableManager
       );
 }
 
-typedef $$ModelArtifactsTableProcessedTableManager =
+typedef $$ModelArtifactOverridesTableProcessedTableManager =
     ProcessedTableManager<
       _$AppDatabase,
-      $ModelArtifactsTable,
-      ModelArtifact,
-      $$ModelArtifactsTableFilterComposer,
-      $$ModelArtifactsTableOrderingComposer,
-      $$ModelArtifactsTableAnnotationComposer,
-      $$ModelArtifactsTableCreateCompanionBuilder,
-      $$ModelArtifactsTableUpdateCompanionBuilder,
-      (ModelArtifact, $$ModelArtifactsTableReferences),
-      ModelArtifact,
-      PrefetchHooks Function({bool modelId})
+      $ModelArtifactOverridesTable,
+      ModelArtifactOverrideRow,
+      $$ModelArtifactOverridesTableFilterComposer,
+      $$ModelArtifactOverridesTableOrderingComposer,
+      $$ModelArtifactOverridesTableAnnotationComposer,
+      $$ModelArtifactOverridesTableCreateCompanionBuilder,
+      $$ModelArtifactOverridesTableUpdateCompanionBuilder,
+      (ModelArtifactOverrideRow, $$ModelArtifactOverridesTableReferences),
+      ModelArtifactOverrideRow,
+      PrefetchHooks Function({bool variantId, bool baseArtifactId})
     >;
 typedef $$ModelSettingsTableCreateCompanionBuilder =
     ModelSettingsCompanion Function({
@@ -5969,6 +7593,278 @@ typedef $$ModelSettingsTableProcessedTableManager =
       ModelSetting,
       PrefetchHooks Function({bool modelId})
     >;
+typedef $$CustomToolsTableCreateCompanionBuilder =
+    CustomToolsCompanion Function({
+      required String id,
+      required String name,
+      required String description,
+      Value<String> parametersJson,
+      Value<String> endpointOrAction,
+      Value<bool> enabled,
+      required DateTime createdAt,
+      required DateTime updatedAt,
+      Value<int> rowid,
+    });
+typedef $$CustomToolsTableUpdateCompanionBuilder =
+    CustomToolsCompanion Function({
+      Value<String> id,
+      Value<String> name,
+      Value<String> description,
+      Value<String> parametersJson,
+      Value<String> endpointOrAction,
+      Value<bool> enabled,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$CustomToolsTableFilterComposer
+    extends Composer<_$AppDatabase, $CustomToolsTable> {
+  $$CustomToolsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get parametersJson => $composableBuilder(
+    column: $table.parametersJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get endpointOrAction => $composableBuilder(
+    column: $table.endpointOrAction,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get enabled => $composableBuilder(
+    column: $table.enabled,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$CustomToolsTableOrderingComposer
+    extends Composer<_$AppDatabase, $CustomToolsTable> {
+  $$CustomToolsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get parametersJson => $composableBuilder(
+    column: $table.parametersJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get endpointOrAction => $composableBuilder(
+    column: $table.endpointOrAction,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get enabled => $composableBuilder(
+    column: $table.enabled,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$CustomToolsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CustomToolsTable> {
+  $$CustomToolsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get parametersJson => $composableBuilder(
+    column: $table.parametersJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get endpointOrAction => $composableBuilder(
+    column: $table.endpointOrAction,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get enabled =>
+      $composableBuilder(column: $table.enabled, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$CustomToolsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CustomToolsTable,
+          CustomToolRow,
+          $$CustomToolsTableFilterComposer,
+          $$CustomToolsTableOrderingComposer,
+          $$CustomToolsTableAnnotationComposer,
+          $$CustomToolsTableCreateCompanionBuilder,
+          $$CustomToolsTableUpdateCompanionBuilder,
+          (
+            CustomToolRow,
+            BaseReferences<_$AppDatabase, $CustomToolsTable, CustomToolRow>,
+          ),
+          CustomToolRow,
+          PrefetchHooks Function()
+        > {
+  $$CustomToolsTableTableManager(_$AppDatabase db, $CustomToolsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CustomToolsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CustomToolsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CustomToolsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String> description = const Value.absent(),
+                Value<String> parametersJson = const Value.absent(),
+                Value<String> endpointOrAction = const Value.absent(),
+                Value<bool> enabled = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CustomToolsCompanion(
+                id: id,
+                name: name,
+                description: description,
+                parametersJson: parametersJson,
+                endpointOrAction: endpointOrAction,
+                enabled: enabled,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String name,
+                required String description,
+                Value<String> parametersJson = const Value.absent(),
+                Value<String> endpointOrAction = const Value.absent(),
+                Value<bool> enabled = const Value.absent(),
+                required DateTime createdAt,
+                required DateTime updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => CustomToolsCompanion.insert(
+                id: id,
+                name: name,
+                description: description,
+                parametersJson: parametersJson,
+                endpointOrAction: endpointOrAction,
+                enabled: enabled,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CustomToolsTable, CustomToolRow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $CustomToolsTable,
+                    CustomToolRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CustomToolsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CustomToolsTable,
+      CustomToolRow,
+      $$CustomToolsTableFilterComposer,
+      $$CustomToolsTableOrderingComposer,
+      $$CustomToolsTableAnnotationComposer,
+      $$CustomToolsTableCreateCompanionBuilder,
+      $$CustomToolsTableUpdateCompanionBuilder,
+      (
+        CustomToolRow,
+        BaseReferences<_$AppDatabase, $CustomToolsTable, CustomToolRow>,
+      ),
+      CustomToolRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -5985,6 +7881,13 @@ class $AppDatabaseManager {
       $$ModelsTableTableManager(_db, _db.models);
   $$ModelArtifactsTableTableManager get modelArtifacts =>
       $$ModelArtifactsTableTableManager(_db, _db.modelArtifacts);
+  $$ModelArtifactOverridesTableTableManager get modelArtifactOverrides =>
+      $$ModelArtifactOverridesTableTableManager(
+        _db,
+        _db.modelArtifactOverrides,
+      );
   $$ModelSettingsTableTableManager get modelSettings =>
       $$ModelSettingsTableTableManager(_db, _db.modelSettings);
+  $$CustomToolsTableTableManager get customTools =>
+      $$CustomToolsTableTableManager(_db, _db.customTools);
 }

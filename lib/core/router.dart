@@ -7,15 +7,37 @@ import '../features/models/explore_models_screen.dart';
 import '../features/models/model_details_screen.dart';
 import '../features/models/models_screen.dart';
 import '../features/models/models_workspace_scaffold.dart';
+import '../features/onboarding/onboarding_screen.dart';
 import '../features/overlay/kritha_overlay_screen.dart';
 import '../features/providers/providers_screen.dart';
+import '../features/settings/local_assistant_setup_screen.dart';
 import '../features/settings/settings_screen.dart';
+import 'providers.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
+  final database = ref.watch(databaseProvider);
+  var checkedInitialOnboarding = false;
   final router = GoRouter(
     initialLocation: '/chat',
+    redirect: (context, state) async {
+      if (!checkedInitialOnboarding && state.matchedLocation == '/chat') {
+        checkedInitialOnboarding = true;
+        final completed = await database.onboardingCompleted();
+        if (!completed) return '/onboarding';
+      }
+      return null;
+    },
     routes: [
-      GoRoute(path: '/chat', builder: (context, state) => const ChatScreen()),
+      GoRoute(
+        path: '/onboarding',
+        builder: (context, state) => const OnboardingScreen(),
+      ),
+      GoRoute(
+        path: '/chat',
+        builder: (context, state) => ChatScreen(
+          showOnboardingSpotlight: state.uri.queryParameters['spotlight'] == '1',
+        ),
+      ),
       GoRoute(
         path: '/models',
         redirect: (context, state) =>
@@ -57,6 +79,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/settings',
         builder: (context, state) => const SettingsScreen(),
+      ),
+      GoRoute(
+        path: '/settings/local-assistant',
+        builder: (context, state) => const LocalAssistantSetupScreen(),
       ),
       GoRoute(
         path: '/overlay',

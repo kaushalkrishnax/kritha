@@ -40,6 +40,20 @@ class _NormalComposerState extends ConsumerState<NormalComposer> {
     _textController = TextEditingController(
       text: ref.read(composerProvider).draftText,
     )..addListener(_onTextChanged);
+    ref.listenManual<String>(
+      composerProvider.select((s) => s.draftText),
+      (_, next) {
+        if (_textController.text != next) {
+          _textController.value = TextEditingValue(
+            text: next,
+            selection: TextSelection.collapsed(offset: next.length),
+          );
+          if (!_focusNode.hasFocus) {
+            _focusNode.requestFocus();
+          }
+        }
+      },
+    );
   }
 
   @override

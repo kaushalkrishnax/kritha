@@ -17,6 +17,9 @@ part 'app_database.g.dart';
 /// Provider UUID of the seeded local LiteRT-LM provider.
 const localLitertlmProviderId = '11111111-1111-1111-1111-111111111101';
 
+// Deterministic model UUID for the locked Layer 2 FunctionGemma 270M router.
+const lockedFunctionGemmaModelId = '22222222-2222-2222-2222-222222222201';
+
 /// Stable UUIDs of every provider seeded at database creation time.
 const defaultProviderIds = {
   '11111111-1111-1111-1111-111111111101', // local-litertlm
@@ -91,6 +94,7 @@ class Models extends Table {
   TextColumn get publisher => text().nullable()();
   TextColumn get metadataJson => text().withDefault(const Constant('{}'))();
   TextColumn get taskJson => text().withDefault(const Constant('[]'))();
+  BoolColumn get isSystemLocked => boolean().withDefault(const Constant(false))();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
 
@@ -137,6 +141,41 @@ class ModelSettings extends Table {
   Set<Column<Object>> get primaryKey => {id};
 }
 
+@DataClassName('ModelArtifactOverrideRow')
+class ModelArtifactOverrides extends Table {
+  TextColumn get id => text()();
+  TextColumn get variantId => text().references(Models, #id)();
+  TextColumn get baseArtifactId => text().references(ModelArtifacts, #id)();
+  BoolColumn get enabled => boolean().withDefault(const Constant(true))();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+
+  @override
+  List<Set<Column>> get uniqueKeys => [
+    {variantId, baseArtifactId},
+  ];
+}
+
+@DataClassName('CustomToolRow')
+class CustomTools extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+  TextColumn get description => text()();
+  TextColumn get parametersJson => text().withDefault(const Constant('{}'))();
+  TextColumn get endpointOrAction => text().withDefault(const Constant(''))();
+  BoolColumn get enabled => boolean().withDefault(const Constant(true))();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+
+  @override
+  List<Set<Column>> get uniqueKeys => [{name}];
+}
+
 @DriftDatabase(
   tables: [
     ChatSessions,
@@ -145,7 +184,9 @@ class ModelSettings extends Table {
     Providers,
     Models,
     ModelArtifacts,
+    ModelArtifactOverrides,
     ModelSettings,
+    CustomTools,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -162,7 +203,7 @@ class AppDatabase extends _$AppDatabase {
       );
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 10;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -190,6 +231,13 @@ class AppDatabase extends _$AppDatabase {
         await migrator.createTable(modelArtifacts);
         await migrator.createTable(modelSettings);
         await seedDefaultProviders();
+      }
+      if (from < 9) {
+        await migrator.createTable(customTools);
+      }
+      if (from < 10) {
+        await migrator.addColumn(models, models.isSystemLocked);
+        await migrator.createTable(modelArtifactOverrides);
       }
     },
     beforeOpen: (details) async {
@@ -266,6 +314,33 @@ class AppDatabase extends _$AppDatabase {
 
   Future<void> deleteProvider(String id) async {
     await (delete(providers)..where((row) => row.id.equals(id))).go();
+  }
+
+  // Custom tools
+
+  Future<List<CustomToolRow>> allCustomTools() async {
+    return (select(
+      customTools,
+    )..orderBy([(row) => OrderingTerm.asc(row.name)])).get();
+  }
+
+  Future<void> saveCustomTool(CustomToolRow tool) async {
+    await into(customTools).insertOnConflictUpdate(
+      CustomToolsCompanion.insert(
+        id: tool.id,
+        name: tool.name,
+        description: tool.description,
+        parametersJson: Value(tool.parametersJson),
+        endpointOrAction: Value(tool.endpointOrAction),
+        enabled: Value(tool.enabled),
+        createdAt: tool.createdAt,
+        updatedAt: tool.updatedAt,
+      ),
+    );
+  }
+
+  Future<void> deleteCustomTool(String id) async {
+    await (delete(customTools)..where((row) => row.id.equals(id))).go();
   }
 
   /// Seeds the default providers shipped by Kritha with stable UUIDs.
@@ -588,14 +663,29 @@ class AppDatabase extends _$AppDatabase {
     )..where((row) => row.modelId.equals(modelId))).go();
   }
 
-  Future<void> deleteModelRecord(String id) async {
+  Future<void> deleteModelRecord(String id, {bool allowSystemLocked = false}) async {
+    final existing = await modelRecordById(id);
+    if (existing != null && existing.isSystemLocked && !allowSystemLocked) {
+      throw StateError('System-locked models cannot be deleted.');
+    }
     await transaction(() async {
-      await deleteArtifactsForModel(id);
-      await (delete(
-        modelSettings,
-      )..where((row) => row.modelId.equals(id))).go();
-      await (delete(models)..where((row) => row.id.equals(id))).go();
+      final children = await childModelsOf(id);
+      for (final child in children) {
+        await _deleteSingleModelRows(child.id);
+      }
+      await _deleteSingleModelRows(id);
     });
+  }
+
+  Future<void> _deleteSingleModelRows(String id) async {
+    await (delete(
+      modelArtifactOverrides,
+    )..where((row) => row.variantId.equals(id))).go();
+    await deleteArtifactsForModel(id);
+    await (delete(
+      modelSettings,
+    )..where((row) => row.modelId.equals(id))).go();
+    await (delete(models)..where((row) => row.id.equals(id))).go();
   }
 
   Future<void> deleteModelsForProvider(String providerId) async {
@@ -677,10 +767,29 @@ class AppDatabase extends _$AppDatabase {
       ];
     }
     final inherited = await _ownArtifacts(parent.id);
+    final overrideRows = await (select(
+      modelArtifactOverrides,
+    )..where((row) => row.variantId.equals(model.id))).get();
+    final overrides = {
+      for (final row in overrideRows) row.baseArtifactId: row.enabled,
+    };
     return [
       for (final artifact in inherited)
         ResolvedModelArtifact(
-          record: artifact,
+          record: ModelArtifactRecord(
+            id: artifact.id,
+            modelId: artifact.modelId,
+            externalPath: artifact.externalPath,
+            kind: artifact.kind,
+            sourceType: artifact.sourceType,
+            targetPath: artifact.targetPath,
+            format: artifact.format,
+            sizeBytes: artifact.sizeBytes,
+            enabled: overrides[artifact.id] ?? artifact.enabled,
+            position: artifact.position,
+            createdAt: artifact.createdAt,
+            updatedAt: artifact.updatedAt,
+          ),
           ownerModelId: parent.id,
           inherited: true,
           ownerSuffix: parent.suffix,
@@ -695,6 +804,22 @@ class AppDatabase extends _$AppDatabase {
           storageKey: model.externalModelId,
         ),
     ];
+  }
+
+  Future<void> setVariantArtifactOverride(
+    String variantId,
+    String baseArtifactId,
+    bool enabled,
+  ) async {
+    await into(modelArtifactOverrides).insertOnConflictUpdate(
+      ModelArtifactOverridesCompanion.insert(
+        id: '$variantId::$baseArtifactId',
+        variantId: variantId,
+        baseArtifactId: baseArtifactId,
+        enabled: Value(enabled),
+        updatedAt: DateTime.now(),
+      ),
+    );
   }
 
   Future<List<ModelArtifactRecord>> _ownArtifacts(String modelId) async {
@@ -756,6 +881,9 @@ class AppDatabase extends _$AppDatabase {
       if (parent == null || parent.parentModelId != null) {
         throw const FormatException('A variant must reference a base model');
       }
+      if (parent.isSystemLocked) {
+        throw const FormatException('System-locked models cannot have variants');
+      }
       if (parent.providerId != model.providerId) {
         throw const FormatException(
           'A variant must reference a base model from the same provider',
@@ -791,6 +919,7 @@ class AppDatabase extends _$AppDatabase {
             taskDeclarationToJson(declaration),
         ]),
       ),
+      isSystemLocked: Value(model.isSystemLocked),
       createdAt: model.createdAt,
       updatedAt: model.updatedAt,
     );
@@ -851,6 +980,14 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
+  Future<bool> onboardingCompleted() async {
+    return await actionPreference('app.onboardingCompleted') == 'true';
+  }
+
+  Future<void> setOnboardingCompleted(bool completed) async {
+    await setActionPreference('app.onboardingCompleted', completed.toString());
+  }
+
   ModelRecord _mapModelRecord(Model row) {
     final rawTasks = _decodeList(row.taskJson);
     return ModelRecord(
@@ -863,6 +1000,7 @@ class AppDatabase extends _$AppDatabase {
       publisher: row.publisher,
       metadata: _decodeMap(row.metadataJson),
       tasks: _decodeTaskDeclarations(rawTasks),
+      isSystemLocked: row.isSystemLocked,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     );

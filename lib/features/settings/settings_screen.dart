@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:hugeicons/hugeicons.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -48,6 +49,29 @@ class SettingsScreen extends ConsumerWidget {
                     SizedBox(height: 22),
                     const SettingsSectionLabel('PERSONALIZE'),
                     const PersonalizeControl(),
+                    SizedBox(height: 22),
+                    const SettingsSectionLabel('INTELLIGENCE'),
+                    SettingsCard(
+                      child: Column(
+                        children: [
+                          SettingsActionRow(
+                            icon: HugeIcons.strokeRoundedCpu,
+                            label: 'Local Assistant Setup',
+                            description:
+                                'Download or manage the on-device FunctionGemma 270M Layer 2 router.',
+                            onTap: () => context.push('/settings/local-assistant'),
+                          ),
+                          const SettingsRowDivider(),
+                          SettingsActionRow(
+                            icon: HugeIcons.strokeRoundedSparkles,
+                            label: 'Replay Onboarding',
+                            description:
+                                'Walk through the initial provider and model setup flow again.',
+                            onTap: () => context.push('/onboarding'),
+                          ),
+                        ],
+                      ),
+                    ),
                     SizedBox(height: 22),
                     const SettingsSectionLabel('PRIVACY'),
                     SettingsCard(

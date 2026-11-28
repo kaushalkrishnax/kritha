@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -7,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import '../../../core/providers.dart';
 import '../../../data/app_database.dart';
 import '../../../models/model_record.dart';
+import '../../intelligence/models/ai_request.dart';
 import '../../intelligence/models/task_registry.dart';
 import '../../intelligence/providers/providers.dart';
 import '../catalogue/catalogue_model.dart';
@@ -476,6 +478,175 @@ class ActiveModelsController extends AsyncNotifier<ActiveModelsState> {
     }
 
     if (reloadState && changed && ref.mounted) {
+      state = AsyncData(await _load());
+    }
+  }
+
+  // Non-destructively refreshes upstream models for a single remote provider.
+  Future<int> refreshProviderModels(String providerId) async {
+    final engine = ref.read(intelligenceEngineProvider);
+    final repository = ref.read(modelRepositoryProvider);
+    final discovered = await engine.discoverModelsForProvider(providerId);
+    var inserted = 0;
+    for (final item in discovered) {
+      final existing = await repository.findByProviderAndExternal(
+        providerId,
+        item.externalModelId,
+      );
+      if (existing != null) continue;
+      final now = DateTime.now();
+      await repository.saveModel(
+        ModelRecord(
+          id: const Uuid().v4(),
+          providerId: providerId,
+          externalModelId: item.externalModelId,
+          displayName: item.displayName,
+          metadata: item.metadata,
+          tasks: item.tasks.isNotEmpty
+              ? item.tasks
+              : const [
+                  TaskDeclaration(
+                    task: AiTaskId.textGeneration,
+                    confidence: TaskMetadataConfidence.explicit,
+                    source: TaskMetadataSource.provider,
+                  ),
+                ],
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      inserted += 1;
+    }
+    if (ref.mounted) {
+      state = AsyncData(await _load());
+    }
+    return inserted;
+  }
+
+  // Creates a manually registered base model on a remote provider.
+  Future<ModelRecord> createManualRemoteModel({
+    required String providerId,
+    required String externalModelId,
+    String? displayName,
+    required List<AiTaskId> tasks,
+    AiGenerationOptions options = const AiGenerationOptions(),
+  }) async {
+    final trimmedId = externalModelId.trim();
+    if (trimmedId.isEmpty) {
+      throw const FormatException('Model ID is required.');
+    }
+    if (tasks.isEmpty) {
+      throw const FormatException('Select at least one canonical task tag.');
+    }
+    final repository = ref.read(modelRepositoryProvider);
+    final now = DateTime.now();
+    final id = const Uuid().v4();
+    final record = ModelRecord(
+      id: id,
+      providerId: providerId,
+      externalModelId: trimmedId,
+      displayName: (displayName == null || displayName.trim().isEmpty)
+          ? trimmedId
+          : displayName.trim(),
+      tasks: [
+        for (final task in tasks)
+          TaskDeclaration(
+            task: task,
+            confidence: TaskMetadataConfidence.explicit,
+            source: TaskMetadataSource.manual,
+          ),
+      ],
+      metadata: const {'manual': true},
+      createdAt: now,
+      updatedAt: now,
+    );
+    await repository.saveModel(record);
+    await repository.saveSettings(
+      ModelSettingsRecord(
+        id: const Uuid().v4(),
+        modelId: id,
+        options: options,
+        updatedAt: now,
+      ),
+    );
+    if (ref.mounted) {
+      state = AsyncData(await _load());
+    }
+    return record;
+  }
+
+  // Forks a base model into a user-customizable variant with snapshotted settings.
+  Future<ModelRecord> createVariant({
+    required String baseModelId,
+    required String suffix,
+    AiGenerationOptions? options,
+    int? maxThinkingTokens,
+  }) async {
+    final repository = ref.read(modelRepositoryProvider);
+    final base = await repository.findById(baseModelId);
+    if (base == null || base.isVariant) {
+      throw const FormatException('Variants can only be created from a base model.');
+    }
+    if (base.isSystemLocked) {
+      throw const FormatException('System-locked models cannot have variants.');
+    }
+    final validatedSuffix = validateModelSuffix(suffix);
+    final baseSettings = await repository.settingsFor(baseModelId);
+    final now = DateTime.now();
+    final variantId = const Uuid().v4();
+    final variant = ModelRecord(
+      id: variantId,
+      providerId: base.providerId,
+      externalModelId: base.externalModelId,
+      displayName: '${base.displayName}-$validatedSuffix',
+      parentModelId: base.id,
+      suffix: validatedSuffix,
+      publisher: base.publisher,
+      metadata: base.metadata,
+      tasks: base.tasks,
+      createdAt: now,
+      updatedAt: now,
+    );
+    await repository.saveModel(variant);
+    await repository.saveSettings(
+      ModelSettingsRecord(
+        id: const Uuid().v4(),
+        modelId: variantId,
+        options: options ?? baseSettings?.options ?? const AiGenerationOptions(),
+        maxThinkingTokens: maxThinkingTokens ?? baseSettings?.maxThinkingTokens,
+        updatedAt: now,
+      ),
+    );
+    if (ref.mounted) {
+      state = AsyncData(await _load());
+    }
+    return variant;
+  }
+
+  // Deletes a non-locked base model or variant (removing only variant-owned files).
+  Future<void> deleteModelRecord(String modelId) async {
+    final repository = ref.read(modelRepositoryProvider);
+    final model = await repository.findById(modelId);
+    if (model == null) return;
+    if (model.isSystemLocked) {
+      throw StateError('System-locked models cannot be deleted.');
+    }
+    if (model.providerId == localLitertlmProviderId && model.isVariant) {
+      final docs = await _documentsPath();
+      final slug = model.suffix?.trim();
+      if (slug != null && slug.isNotEmpty) {
+        final sanitized = model.externalModelId.replaceAll(
+          RegExp(r'[^a-zA-Z0-9._-]'),
+          '_',
+        );
+        final variantDir = Directory('$docs/models/$sanitized/$slug');
+        if (await variantDir.exists()) {
+          await variantDir.delete(recursive: true);
+        }
+      }
+    }
+    await repository.deleteModel(modelId);
+    if (ref.mounted) {
       state = AsyncData(await _load());
     }
   }
