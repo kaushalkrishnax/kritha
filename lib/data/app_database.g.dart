@@ -4395,6 +4395,953 @@ class CustomToolsCompanion extends UpdateCompanion<CustomToolRow> {
   }
 }
 
+class $ToolsTable extends Tools with TableInfo<$ToolsTable, ToolRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ToolsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _displayNameMeta = const VerificationMeta(
+    'displayName',
+  );
+  @override
+  late final GeneratedColumn<String> displayName = GeneratedColumn<String>(
+    'display_name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _descriptionMeta = const VerificationMeta(
+    'description',
+  );
+  @override
+  late final GeneratedColumn<String> description = GeneratedColumn<String>(
+    'description',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _parametersJsonMeta = const VerificationMeta(
+    'parametersJson',
+  );
+  @override
+  late final GeneratedColumn<String> parametersJson = GeneratedColumn<String>(
+    'parameters_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('{}'),
+  );
+  static const VerificationMeta _commonCommandsJsonMeta =
+      const VerificationMeta('commonCommandsJson');
+  @override
+  late final GeneratedColumn<String> commonCommandsJson =
+      GeneratedColumn<String>(
+        'common_commands_json',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('[]'),
+      );
+  static const VerificationMeta _isAbstractMeta = const VerificationMeta(
+    'isAbstract',
+  );
+  @override
+  late final GeneratedColumn<bool> isAbstract = GeneratedColumn<bool>(
+    'is_abstract',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_abstract" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  static const VerificationMeta _isBuiltInMeta = const VerificationMeta(
+    'isBuiltIn',
+  );
+  @override
+  late final GeneratedColumn<bool> isBuiltIn = GeneratedColumn<bool>(
+    'is_built_in',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_built_in" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _isInternalMeta = const VerificationMeta(
+    'isInternal',
+  );
+  @override
+  late final GeneratedColumn<bool> isInternal = GeneratedColumn<bool>(
+    'is_internal',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_internal" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _enabledMeta = const VerificationMeta(
+    'enabled',
+  );
+  @override
+  late final GeneratedColumn<bool> enabled = GeneratedColumn<bool>(
+    'enabled',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("enabled" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  static const VerificationMeta _regexPatternMeta = const VerificationMeta(
+    'regexPattern',
+  );
+  @override
+  late final GeneratedColumn<String> regexPattern = GeneratedColumn<String>(
+    'regex_pattern',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _actionTypeMeta = const VerificationMeta(
+    'actionType',
+  );
+  @override
+  late final GeneratedColumn<String> actionType = GeneratedColumn<String>(
+    'action_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('native'),
+  );
+  static const VerificationMeta _actionConfigJsonMeta = const VerificationMeta(
+    'actionConfigJson',
+  );
+  @override
+  late final GeneratedColumn<String> actionConfigJson = GeneratedColumn<String>(
+    'action_config_json',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _embeddingContentHashMeta =
+      const VerificationMeta('embeddingContentHash');
+  @override
+  late final GeneratedColumn<String> embeddingContentHash =
+      GeneratedColumn<String>(
+        'embedding_content_hash',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _priorityMeta = const VerificationMeta(
+    'priority',
+  );
+  @override
+  late final GeneratedColumn<int> priority = GeneratedColumn<int>(
+    'priority',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    displayName,
+    description,
+    parametersJson,
+    commonCommandsJson,
+    isAbstract,
+    isBuiltIn,
+    isInternal,
+    enabled,
+    regexPattern,
+    actionType,
+    actionConfigJson,
+    embeddingContentHash,
+    priority,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'tools';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ToolRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('display_name')) {
+      context.handle(
+        _displayNameMeta,
+        displayName.isAcceptableOrUnknown(
+          data['display_name']!,
+          _displayNameMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_displayNameMeta);
+    }
+    if (data.containsKey('description')) {
+      context.handle(
+        _descriptionMeta,
+        description.isAcceptableOrUnknown(
+          data['description']!,
+          _descriptionMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_descriptionMeta);
+    }
+    if (data.containsKey('parameters_json')) {
+      context.handle(
+        _parametersJsonMeta,
+        parametersJson.isAcceptableOrUnknown(
+          data['parameters_json']!,
+          _parametersJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('common_commands_json')) {
+      context.handle(
+        _commonCommandsJsonMeta,
+        commonCommandsJson.isAcceptableOrUnknown(
+          data['common_commands_json']!,
+          _commonCommandsJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('is_abstract')) {
+      context.handle(
+        _isAbstractMeta,
+        isAbstract.isAcceptableOrUnknown(data['is_abstract']!, _isAbstractMeta),
+      );
+    }
+    if (data.containsKey('is_built_in')) {
+      context.handle(
+        _isBuiltInMeta,
+        isBuiltIn.isAcceptableOrUnknown(data['is_built_in']!, _isBuiltInMeta),
+      );
+    }
+    if (data.containsKey('is_internal')) {
+      context.handle(
+        _isInternalMeta,
+        isInternal.isAcceptableOrUnknown(data['is_internal']!, _isInternalMeta),
+      );
+    }
+    if (data.containsKey('enabled')) {
+      context.handle(
+        _enabledMeta,
+        enabled.isAcceptableOrUnknown(data['enabled']!, _enabledMeta),
+      );
+    }
+    if (data.containsKey('regex_pattern')) {
+      context.handle(
+        _regexPatternMeta,
+        regexPattern.isAcceptableOrUnknown(
+          data['regex_pattern']!,
+          _regexPatternMeta,
+        ),
+      );
+    }
+    if (data.containsKey('action_type')) {
+      context.handle(
+        _actionTypeMeta,
+        actionType.isAcceptableOrUnknown(data['action_type']!, _actionTypeMeta),
+      );
+    }
+    if (data.containsKey('action_config_json')) {
+      context.handle(
+        _actionConfigJsonMeta,
+        actionConfigJson.isAcceptableOrUnknown(
+          data['action_config_json']!,
+          _actionConfigJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('embedding_content_hash')) {
+      context.handle(
+        _embeddingContentHashMeta,
+        embeddingContentHash.isAcceptableOrUnknown(
+          data['embedding_content_hash']!,
+          _embeddingContentHashMeta,
+        ),
+      );
+    }
+    if (data.containsKey('priority')) {
+      context.handle(
+        _priorityMeta,
+        priority.isAcceptableOrUnknown(data['priority']!, _priorityMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  ToolRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ToolRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      displayName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}display_name'],
+      )!,
+      description: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}description'],
+      )!,
+      parametersJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}parameters_json'],
+      )!,
+      commonCommandsJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}common_commands_json'],
+      )!,
+      isAbstract: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_abstract'],
+      )!,
+      isBuiltIn: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_built_in'],
+      )!,
+      isInternal: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_internal'],
+      )!,
+      enabled: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}enabled'],
+      )!,
+      regexPattern: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}regex_pattern'],
+      ),
+      actionType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}action_type'],
+      )!,
+      actionConfigJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}action_config_json'],
+      ),
+      embeddingContentHash: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}embedding_content_hash'],
+      ),
+      priority: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}priority'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $ToolsTable createAlias(String alias) {
+    return $ToolsTable(attachedDatabase, alias);
+  }
+}
+
+class ToolRow extends DataClass implements Insertable<ToolRow> {
+  final String id;
+  final String displayName;
+  final String description;
+  final String parametersJson;
+  final String commonCommandsJson;
+  final bool isAbstract;
+  final bool isBuiltIn;
+  final bool isInternal;
+  final bool enabled;
+  final String? regexPattern;
+  final String actionType;
+  final String? actionConfigJson;
+  final String? embeddingContentHash;
+  final int priority;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const ToolRow({
+    required this.id,
+    required this.displayName,
+    required this.description,
+    required this.parametersJson,
+    required this.commonCommandsJson,
+    required this.isAbstract,
+    required this.isBuiltIn,
+    required this.isInternal,
+    required this.enabled,
+    this.regexPattern,
+    required this.actionType,
+    this.actionConfigJson,
+    this.embeddingContentHash,
+    required this.priority,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['display_name'] = Variable<String>(displayName);
+    map['description'] = Variable<String>(description);
+    map['parameters_json'] = Variable<String>(parametersJson);
+    map['common_commands_json'] = Variable<String>(commonCommandsJson);
+    map['is_abstract'] = Variable<bool>(isAbstract);
+    map['is_built_in'] = Variable<bool>(isBuiltIn);
+    map['is_internal'] = Variable<bool>(isInternal);
+    map['enabled'] = Variable<bool>(enabled);
+    if (!nullToAbsent || regexPattern != null) {
+      map['regex_pattern'] = Variable<String>(regexPattern);
+    }
+    map['action_type'] = Variable<String>(actionType);
+    if (!nullToAbsent || actionConfigJson != null) {
+      map['action_config_json'] = Variable<String>(actionConfigJson);
+    }
+    if (!nullToAbsent || embeddingContentHash != null) {
+      map['embedding_content_hash'] = Variable<String>(embeddingContentHash);
+    }
+    map['priority'] = Variable<int>(priority);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  ToolsCompanion toCompanion(bool nullToAbsent) {
+    return ToolsCompanion(
+      id: Value(id),
+      displayName: Value(displayName),
+      description: Value(description),
+      parametersJson: Value(parametersJson),
+      commonCommandsJson: Value(commonCommandsJson),
+      isAbstract: Value(isAbstract),
+      isBuiltIn: Value(isBuiltIn),
+      isInternal: Value(isInternal),
+      enabled: Value(enabled),
+      regexPattern: regexPattern == null && nullToAbsent
+          ? const Value.absent()
+          : Value(regexPattern),
+      actionType: Value(actionType),
+      actionConfigJson: actionConfigJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(actionConfigJson),
+      embeddingContentHash: embeddingContentHash == null && nullToAbsent
+          ? const Value.absent()
+          : Value(embeddingContentHash),
+      priority: Value(priority),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory ToolRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ToolRow(
+      id: serializer.fromJson<String>(json['id']),
+      displayName: serializer.fromJson<String>(json['displayName']),
+      description: serializer.fromJson<String>(json['description']),
+      parametersJson: serializer.fromJson<String>(json['parametersJson']),
+      commonCommandsJson: serializer.fromJson<String>(
+        json['commonCommandsJson'],
+      ),
+      isAbstract: serializer.fromJson<bool>(json['isAbstract']),
+      isBuiltIn: serializer.fromJson<bool>(json['isBuiltIn']),
+      isInternal: serializer.fromJson<bool>(json['isInternal']),
+      enabled: serializer.fromJson<bool>(json['enabled']),
+      regexPattern: serializer.fromJson<String?>(json['regexPattern']),
+      actionType: serializer.fromJson<String>(json['actionType']),
+      actionConfigJson: serializer.fromJson<String?>(json['actionConfigJson']),
+      embeddingContentHash: serializer.fromJson<String?>(
+        json['embeddingContentHash'],
+      ),
+      priority: serializer.fromJson<int>(json['priority']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'displayName': serializer.toJson<String>(displayName),
+      'description': serializer.toJson<String>(description),
+      'parametersJson': serializer.toJson<String>(parametersJson),
+      'commonCommandsJson': serializer.toJson<String>(commonCommandsJson),
+      'isAbstract': serializer.toJson<bool>(isAbstract),
+      'isBuiltIn': serializer.toJson<bool>(isBuiltIn),
+      'isInternal': serializer.toJson<bool>(isInternal),
+      'enabled': serializer.toJson<bool>(enabled),
+      'regexPattern': serializer.toJson<String?>(regexPattern),
+      'actionType': serializer.toJson<String>(actionType),
+      'actionConfigJson': serializer.toJson<String?>(actionConfigJson),
+      'embeddingContentHash': serializer.toJson<String?>(embeddingContentHash),
+      'priority': serializer.toJson<int>(priority),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  ToolRow copyWith({
+    String? id,
+    String? displayName,
+    String? description,
+    String? parametersJson,
+    String? commonCommandsJson,
+    bool? isAbstract,
+    bool? isBuiltIn,
+    bool? isInternal,
+    bool? enabled,
+    Value<String?> regexPattern = const Value.absent(),
+    String? actionType,
+    Value<String?> actionConfigJson = const Value.absent(),
+    Value<String?> embeddingContentHash = const Value.absent(),
+    int? priority,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) => ToolRow(
+    id: id ?? this.id,
+    displayName: displayName ?? this.displayName,
+    description: description ?? this.description,
+    parametersJson: parametersJson ?? this.parametersJson,
+    commonCommandsJson: commonCommandsJson ?? this.commonCommandsJson,
+    isAbstract: isAbstract ?? this.isAbstract,
+    isBuiltIn: isBuiltIn ?? this.isBuiltIn,
+    isInternal: isInternal ?? this.isInternal,
+    enabled: enabled ?? this.enabled,
+    regexPattern: regexPattern.present ? regexPattern.value : this.regexPattern,
+    actionType: actionType ?? this.actionType,
+    actionConfigJson: actionConfigJson.present
+        ? actionConfigJson.value
+        : this.actionConfigJson,
+    embeddingContentHash: embeddingContentHash.present
+        ? embeddingContentHash.value
+        : this.embeddingContentHash,
+    priority: priority ?? this.priority,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  ToolRow copyWithCompanion(ToolsCompanion data) {
+    return ToolRow(
+      id: data.id.present ? data.id.value : this.id,
+      displayName: data.displayName.present
+          ? data.displayName.value
+          : this.displayName,
+      description: data.description.present
+          ? data.description.value
+          : this.description,
+      parametersJson: data.parametersJson.present
+          ? data.parametersJson.value
+          : this.parametersJson,
+      commonCommandsJson: data.commonCommandsJson.present
+          ? data.commonCommandsJson.value
+          : this.commonCommandsJson,
+      isAbstract: data.isAbstract.present
+          ? data.isAbstract.value
+          : this.isAbstract,
+      isBuiltIn: data.isBuiltIn.present ? data.isBuiltIn.value : this.isBuiltIn,
+      isInternal: data.isInternal.present
+          ? data.isInternal.value
+          : this.isInternal,
+      enabled: data.enabled.present ? data.enabled.value : this.enabled,
+      regexPattern: data.regexPattern.present
+          ? data.regexPattern.value
+          : this.regexPattern,
+      actionType: data.actionType.present
+          ? data.actionType.value
+          : this.actionType,
+      actionConfigJson: data.actionConfigJson.present
+          ? data.actionConfigJson.value
+          : this.actionConfigJson,
+      embeddingContentHash: data.embeddingContentHash.present
+          ? data.embeddingContentHash.value
+          : this.embeddingContentHash,
+      priority: data.priority.present ? data.priority.value : this.priority,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ToolRow(')
+          ..write('id: $id, ')
+          ..write('displayName: $displayName, ')
+          ..write('description: $description, ')
+          ..write('parametersJson: $parametersJson, ')
+          ..write('commonCommandsJson: $commonCommandsJson, ')
+          ..write('isAbstract: $isAbstract, ')
+          ..write('isBuiltIn: $isBuiltIn, ')
+          ..write('isInternal: $isInternal, ')
+          ..write('enabled: $enabled, ')
+          ..write('regexPattern: $regexPattern, ')
+          ..write('actionType: $actionType, ')
+          ..write('actionConfigJson: $actionConfigJson, ')
+          ..write('embeddingContentHash: $embeddingContentHash, ')
+          ..write('priority: $priority, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    displayName,
+    description,
+    parametersJson,
+    commonCommandsJson,
+    isAbstract,
+    isBuiltIn,
+    isInternal,
+    enabled,
+    regexPattern,
+    actionType,
+    actionConfigJson,
+    embeddingContentHash,
+    priority,
+    createdAt,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ToolRow &&
+          other.id == this.id &&
+          other.displayName == this.displayName &&
+          other.description == this.description &&
+          other.parametersJson == this.parametersJson &&
+          other.commonCommandsJson == this.commonCommandsJson &&
+          other.isAbstract == this.isAbstract &&
+          other.isBuiltIn == this.isBuiltIn &&
+          other.isInternal == this.isInternal &&
+          other.enabled == this.enabled &&
+          other.regexPattern == this.regexPattern &&
+          other.actionType == this.actionType &&
+          other.actionConfigJson == this.actionConfigJson &&
+          other.embeddingContentHash == this.embeddingContentHash &&
+          other.priority == this.priority &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class ToolsCompanion extends UpdateCompanion<ToolRow> {
+  final Value<String> id;
+  final Value<String> displayName;
+  final Value<String> description;
+  final Value<String> parametersJson;
+  final Value<String> commonCommandsJson;
+  final Value<bool> isAbstract;
+  final Value<bool> isBuiltIn;
+  final Value<bool> isInternal;
+  final Value<bool> enabled;
+  final Value<String?> regexPattern;
+  final Value<String> actionType;
+  final Value<String?> actionConfigJson;
+  final Value<String?> embeddingContentHash;
+  final Value<int> priority;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const ToolsCompanion({
+    this.id = const Value.absent(),
+    this.displayName = const Value.absent(),
+    this.description = const Value.absent(),
+    this.parametersJson = const Value.absent(),
+    this.commonCommandsJson = const Value.absent(),
+    this.isAbstract = const Value.absent(),
+    this.isBuiltIn = const Value.absent(),
+    this.isInternal = const Value.absent(),
+    this.enabled = const Value.absent(),
+    this.regexPattern = const Value.absent(),
+    this.actionType = const Value.absent(),
+    this.actionConfigJson = const Value.absent(),
+    this.embeddingContentHash = const Value.absent(),
+    this.priority = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ToolsCompanion.insert({
+    required String id,
+    required String displayName,
+    required String description,
+    this.parametersJson = const Value.absent(),
+    this.commonCommandsJson = const Value.absent(),
+    this.isAbstract = const Value.absent(),
+    this.isBuiltIn = const Value.absent(),
+    this.isInternal = const Value.absent(),
+    this.enabled = const Value.absent(),
+    this.regexPattern = const Value.absent(),
+    this.actionType = const Value.absent(),
+    this.actionConfigJson = const Value.absent(),
+    this.embeddingContentHash = const Value.absent(),
+    this.priority = const Value.absent(),
+    required DateTime createdAt,
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       displayName = Value(displayName),
+       description = Value(description),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt);
+  static Insertable<ToolRow> custom({
+    Expression<String>? id,
+    Expression<String>? displayName,
+    Expression<String>? description,
+    Expression<String>? parametersJson,
+    Expression<String>? commonCommandsJson,
+    Expression<bool>? isAbstract,
+    Expression<bool>? isBuiltIn,
+    Expression<bool>? isInternal,
+    Expression<bool>? enabled,
+    Expression<String>? regexPattern,
+    Expression<String>? actionType,
+    Expression<String>? actionConfigJson,
+    Expression<String>? embeddingContentHash,
+    Expression<int>? priority,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (displayName != null) 'display_name': displayName,
+      if (description != null) 'description': description,
+      if (parametersJson != null) 'parameters_json': parametersJson,
+      if (commonCommandsJson != null)
+        'common_commands_json': commonCommandsJson,
+      if (isAbstract != null) 'is_abstract': isAbstract,
+      if (isBuiltIn != null) 'is_built_in': isBuiltIn,
+      if (isInternal != null) 'is_internal': isInternal,
+      if (enabled != null) 'enabled': enabled,
+      if (regexPattern != null) 'regex_pattern': regexPattern,
+      if (actionType != null) 'action_type': actionType,
+      if (actionConfigJson != null) 'action_config_json': actionConfigJson,
+      if (embeddingContentHash != null)
+        'embedding_content_hash': embeddingContentHash,
+      if (priority != null) 'priority': priority,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ToolsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? displayName,
+    Value<String>? description,
+    Value<String>? parametersJson,
+    Value<String>? commonCommandsJson,
+    Value<bool>? isAbstract,
+    Value<bool>? isBuiltIn,
+    Value<bool>? isInternal,
+    Value<bool>? enabled,
+    Value<String?>? regexPattern,
+    Value<String>? actionType,
+    Value<String?>? actionConfigJson,
+    Value<String?>? embeddingContentHash,
+    Value<int>? priority,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return ToolsCompanion(
+      id: id ?? this.id,
+      displayName: displayName ?? this.displayName,
+      description: description ?? this.description,
+      parametersJson: parametersJson ?? this.parametersJson,
+      commonCommandsJson: commonCommandsJson ?? this.commonCommandsJson,
+      isAbstract: isAbstract ?? this.isAbstract,
+      isBuiltIn: isBuiltIn ?? this.isBuiltIn,
+      isInternal: isInternal ?? this.isInternal,
+      enabled: enabled ?? this.enabled,
+      regexPattern: regexPattern ?? this.regexPattern,
+      actionType: actionType ?? this.actionType,
+      actionConfigJson: actionConfigJson ?? this.actionConfigJson,
+      embeddingContentHash: embeddingContentHash ?? this.embeddingContentHash,
+      priority: priority ?? this.priority,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (displayName.present) {
+      map['display_name'] = Variable<String>(displayName.value);
+    }
+    if (description.present) {
+      map['description'] = Variable<String>(description.value);
+    }
+    if (parametersJson.present) {
+      map['parameters_json'] = Variable<String>(parametersJson.value);
+    }
+    if (commonCommandsJson.present) {
+      map['common_commands_json'] = Variable<String>(commonCommandsJson.value);
+    }
+    if (isAbstract.present) {
+      map['is_abstract'] = Variable<bool>(isAbstract.value);
+    }
+    if (isBuiltIn.present) {
+      map['is_built_in'] = Variable<bool>(isBuiltIn.value);
+    }
+    if (isInternal.present) {
+      map['is_internal'] = Variable<bool>(isInternal.value);
+    }
+    if (enabled.present) {
+      map['enabled'] = Variable<bool>(enabled.value);
+    }
+    if (regexPattern.present) {
+      map['regex_pattern'] = Variable<String>(regexPattern.value);
+    }
+    if (actionType.present) {
+      map['action_type'] = Variable<String>(actionType.value);
+    }
+    if (actionConfigJson.present) {
+      map['action_config_json'] = Variable<String>(actionConfigJson.value);
+    }
+    if (embeddingContentHash.present) {
+      map['embedding_content_hash'] = Variable<String>(
+        embeddingContentHash.value,
+      );
+    }
+    if (priority.present) {
+      map['priority'] = Variable<int>(priority.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ToolsCompanion(')
+          ..write('id: $id, ')
+          ..write('displayName: $displayName, ')
+          ..write('description: $description, ')
+          ..write('parametersJson: $parametersJson, ')
+          ..write('commonCommandsJson: $commonCommandsJson, ')
+          ..write('isAbstract: $isAbstract, ')
+          ..write('isBuiltIn: $isBuiltIn, ')
+          ..write('isInternal: $isInternal, ')
+          ..write('enabled: $enabled, ')
+          ..write('regexPattern: $regexPattern, ')
+          ..write('actionType: $actionType, ')
+          ..write('actionConfigJson: $actionConfigJson, ')
+          ..write('embeddingContentHash: $embeddingContentHash, ')
+          ..write('priority: $priority, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -4409,6 +5356,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $ModelArtifactOverridesTable(this);
   late final $ModelSettingsTable modelSettings = $ModelSettingsTable(this);
   late final $CustomToolsTable customTools = $CustomToolsTable(this);
+  late final $ToolsTable tools = $ToolsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -4423,6 +5371,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     modelArtifactOverrides,
     modelSettings,
     customTools,
+    tools,
   ];
 }
 
@@ -7865,6 +8814,435 @@ typedef $$CustomToolsTableProcessedTableManager =
       CustomToolRow,
       PrefetchHooks Function()
     >;
+typedef $$ToolsTableCreateCompanionBuilder = ToolsCompanion Function({
+  required String id,
+  required String displayName,
+  required String description,
+  Value<String> parametersJson,
+  Value<String> commonCommandsJson,
+  Value<bool> isAbstract,
+  Value<bool> isBuiltIn,
+  Value<bool> isInternal,
+  Value<bool> enabled,
+  Value<String?> regexPattern,
+  Value<String> actionType,
+  Value<String?> actionConfigJson,
+  Value<String?> embeddingContentHash,
+  Value<int> priority,
+  required DateTime createdAt,
+  required DateTime updatedAt,
+  Value<int> rowid,
+});
+typedef $$ToolsTableUpdateCompanionBuilder = ToolsCompanion Function({
+  Value<String> id,
+  Value<String> displayName,
+  Value<String> description,
+  Value<String> parametersJson,
+  Value<String> commonCommandsJson,
+  Value<bool> isAbstract,
+  Value<bool> isBuiltIn,
+  Value<bool> isInternal,
+  Value<bool> enabled,
+  Value<String?> regexPattern,
+  Value<String> actionType,
+  Value<String?> actionConfigJson,
+  Value<String?> embeddingContentHash,
+  Value<int> priority,
+  Value<DateTime> createdAt,
+  Value<DateTime> updatedAt,
+  Value<int> rowid,
+});
+
+class $$ToolsTableFilterComposer extends Composer<_$AppDatabase, $ToolsTable> {
+  $$ToolsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get displayName => $composableBuilder(
+    column: $table.displayName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get parametersJson => $composableBuilder(
+    column: $table.parametersJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get commonCommandsJson => $composableBuilder(
+    column: $table.commonCommandsJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isAbstract => $composableBuilder(
+    column: $table.isAbstract,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isBuiltIn => $composableBuilder(
+    column: $table.isBuiltIn,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isInternal => $composableBuilder(
+    column: $table.isInternal,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get enabled => $composableBuilder(
+    column: $table.enabled,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get regexPattern => $composableBuilder(
+    column: $table.regexPattern,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get actionType => $composableBuilder(
+    column: $table.actionType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get actionConfigJson => $composableBuilder(
+    column: $table.actionConfigJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get embeddingContentHash => $composableBuilder(
+    column: $table.embeddingContentHash,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get priority => $composableBuilder(
+    column: $table.priority,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ToolsTableOrderingComposer
+    extends Composer<_$AppDatabase, $ToolsTable> {
+  $$ToolsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get displayName => $composableBuilder(
+    column: $table.displayName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get parametersJson => $composableBuilder(
+    column: $table.parametersJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get commonCommandsJson => $composableBuilder(
+    column: $table.commonCommandsJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isAbstract => $composableBuilder(
+    column: $table.isAbstract,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isBuiltIn => $composableBuilder(
+    column: $table.isBuiltIn,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isInternal => $composableBuilder(
+    column: $table.isInternal,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get enabled => $composableBuilder(
+    column: $table.enabled,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get regexPattern => $composableBuilder(
+    column: $table.regexPattern,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get actionType => $composableBuilder(
+    column: $table.actionType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get actionConfigJson => $composableBuilder(
+    column: $table.actionConfigJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get embeddingContentHash => $composableBuilder(
+    column: $table.embeddingContentHash,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get priority => $composableBuilder(
+    column: $table.priority,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ToolsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ToolsTable> {
+  $$ToolsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get displayName => $composableBuilder(
+    column: $table.displayName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get parametersJson => $composableBuilder(
+    column: $table.parametersJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get commonCommandsJson => $composableBuilder(
+    column: $table.commonCommandsJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get isAbstract => $composableBuilder(
+    column: $table.isAbstract,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get isBuiltIn =>
+      $composableBuilder(column: $table.isBuiltIn, builder: (column) => column);
+
+  GeneratedColumn<bool> get isInternal => $composableBuilder(
+    column: $table.isInternal,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get enabled =>
+      $composableBuilder(column: $table.enabled, builder: (column) => column);
+
+  GeneratedColumn<String> get regexPattern => $composableBuilder(
+    column: $table.regexPattern,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get actionType => $composableBuilder(
+    column: $table.actionType,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get actionConfigJson => $composableBuilder(
+    column: $table.actionConfigJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get embeddingContentHash => $composableBuilder(
+    column: $table.embeddingContentHash,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get priority =>
+      $composableBuilder(column: $table.priority, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$ToolsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ToolsTable,
+          ToolRow,
+          $$ToolsTableFilterComposer,
+          $$ToolsTableOrderingComposer,
+          $$ToolsTableAnnotationComposer,
+          $$ToolsTableCreateCompanionBuilder,
+          $$ToolsTableUpdateCompanionBuilder,
+          (ToolRow, BaseReferences<_$AppDatabase, $ToolsTable, ToolRow>),
+          ToolRow,
+          PrefetchHooks Function()
+        > {
+  $$ToolsTableTableManager(_$AppDatabase db, $ToolsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ToolsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ToolsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ToolsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> displayName = const Value.absent(),
+                Value<String> description = const Value.absent(),
+                Value<String> parametersJson = const Value.absent(),
+                Value<String> commonCommandsJson = const Value.absent(),
+                Value<bool> isAbstract = const Value.absent(),
+                Value<bool> isBuiltIn = const Value.absent(),
+                Value<bool> isInternal = const Value.absent(),
+                Value<bool> enabled = const Value.absent(),
+                Value<String?> regexPattern = const Value.absent(),
+                Value<String> actionType = const Value.absent(),
+                Value<String?> actionConfigJson = const Value.absent(),
+                Value<String?> embeddingContentHash = const Value.absent(),
+                Value<int> priority = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ToolsCompanion(
+                id: id,
+                displayName: displayName,
+                description: description,
+                parametersJson: parametersJson,
+                commonCommandsJson: commonCommandsJson,
+                isAbstract: isAbstract,
+                isBuiltIn: isBuiltIn,
+                isInternal: isInternal,
+                enabled: enabled,
+                regexPattern: regexPattern,
+                actionType: actionType,
+                actionConfigJson: actionConfigJson,
+                embeddingContentHash: embeddingContentHash,
+                priority: priority,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String displayName,
+                required String description,
+                Value<String> parametersJson = const Value.absent(),
+                Value<String> commonCommandsJson = const Value.absent(),
+                Value<bool> isAbstract = const Value.absent(),
+                Value<bool> isBuiltIn = const Value.absent(),
+                Value<bool> isInternal = const Value.absent(),
+                Value<bool> enabled = const Value.absent(),
+                Value<String?> regexPattern = const Value.absent(),
+                Value<String> actionType = const Value.absent(),
+                Value<String?> actionConfigJson = const Value.absent(),
+                Value<String?> embeddingContentHash = const Value.absent(),
+                Value<int> priority = const Value.absent(),
+                required DateTime createdAt,
+                required DateTime updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => ToolsCompanion.insert(
+                id: id,
+                displayName: displayName,
+                description: description,
+                parametersJson: parametersJson,
+                commonCommandsJson: commonCommandsJson,
+                isAbstract: isAbstract,
+                isBuiltIn: isBuiltIn,
+                isInternal: isInternal,
+                enabled: enabled,
+                regexPattern: regexPattern,
+                actionType: actionType,
+                actionConfigJson: actionConfigJson,
+                embeddingContentHash: embeddingContentHash,
+                priority: priority,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ToolsTable, ToolRow>(table),
+                  BaseReferences<_$AppDatabase, $ToolsTable, ToolRow>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ToolsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ToolsTable,
+      ToolRow,
+      $$ToolsTableFilterComposer,
+      $$ToolsTableOrderingComposer,
+      $$ToolsTableAnnotationComposer,
+      $$ToolsTableCreateCompanionBuilder,
+      $$ToolsTableUpdateCompanionBuilder,
+      (ToolRow, BaseReferences<_$AppDatabase, $ToolsTable, ToolRow>),
+      ToolRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -7890,4 +9268,6 @@ class $AppDatabaseManager {
       $$ModelSettingsTableTableManager(_db, _db.modelSettings);
   $$CustomToolsTableTableManager get customTools =>
       $$CustomToolsTableTableManager(_db, _db.customTools);
+  $$ToolsTableTableManager get tools =>
+      $$ToolsTableTableManager(_db, _db.tools);
 }

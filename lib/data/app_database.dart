@@ -17,8 +17,8 @@ part 'app_database.g.dart';
 /// Provider UUID of the seeded local LiteRT-LM provider.
 const localLitertlmProviderId = '11111111-1111-1111-1111-111111111101';
 
-// Deterministic model UUID for the locked Layer 2 FunctionGemma 270M router.
-const lockedFunctionGemmaModelId = '22222222-2222-2222-2222-222222222201';
+// Deterministic model UUID for the locked EmbeddingGemma system model.
+const lockedEmbeddingGemmaModelId = '22222222-2222-2222-2222-222222222201';
 
 /// Stable UUIDs of every provider seeded at database creation time.
 const defaultProviderIds = {
@@ -28,6 +28,7 @@ const defaultProviderIds = {
   '11111111-1111-1111-1111-111111111104', // xai
   '11111111-1111-1111-1111-111111111105', // mistral
   '11111111-1111-1111-1111-111111111106', // openai
+  '11111111-1111-1111-1111-111111111107', // openrouter
 };
 
 @DataClassName('SessionRow')
@@ -176,6 +177,31 @@ class CustomTools extends Table {
   List<Set<Column>> get uniqueKeys => [{name}];
 }
 
+@DataClassName('ToolRow')
+class Tools extends Table {
+  TextColumn get id => text()();
+  TextColumn get displayName => text()();
+  TextColumn get description => text()();
+  TextColumn get parametersJson => text().withDefault(const Constant('{}'))();
+  TextColumn get commonCommandsJson =>
+      text().withDefault(const Constant('[]'))();
+  BoolColumn get isAbstract => boolean().withDefault(const Constant(true))();
+  BoolColumn get isBuiltIn => boolean().withDefault(const Constant(false))();
+  BoolColumn get isInternal => boolean().withDefault(const Constant(false))();
+  BoolColumn get enabled => boolean().withDefault(const Constant(true))();
+  TextColumn get regexPattern => text().nullable()();
+  TextColumn get actionType =>
+      text().withDefault(const Constant('native'))();
+  TextColumn get actionConfigJson => text().nullable()();
+  TextColumn get embeddingContentHash => text().nullable()();
+  IntColumn get priority => integer().withDefault(const Constant(0))();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
 @DriftDatabase(
   tables: [
     ChatSessions,
@@ -187,6 +213,7 @@ class CustomTools extends Table {
     ModelArtifactOverrides,
     ModelSettings,
     CustomTools,
+    Tools,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -203,7 +230,7 @@ class AppDatabase extends _$AppDatabase {
       );
 
   @override
-  int get schemaVersion => 10;
+  int get schemaVersion => 12;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -238,6 +265,22 @@ class AppDatabase extends _$AppDatabase {
       if (from < 10) {
         await migrator.addColumn(models, models.isSystemLocked);
         await migrator.createTable(modelArtifactOverrides);
+      }
+      if (from < 11) {
+        await migrator.createTable(tools);
+        await customStatement(
+          'INSERT OR IGNORE INTO tools (id, display_name, description, parameters_json, common_commands_json, is_abstract, is_built_in, is_internal, enabled, action_type, action_config_json, priority, created_at, updated_at) '
+          "SELECT name, name, description, parameters_json, '[]', 1, 0, 0, enabled, 'http_webhook', json_object('action', endpoint_or_action), 0, created_at, updated_at FROM custom_tools",
+        );
+      } else if (from < 12) {
+        await migrator.addColumn(tools, tools.isAbstract);
+        await migrator.addColumn(tools, tools.isInternal);
+        await migrator.addColumn(tools, tools.regexPattern);
+        await migrator.addColumn(tools, tools.actionType);
+        await migrator.addColumn(tools, tools.priority);
+        await customStatement(
+          'UPDATE tools SET is_abstract = CASE WHEN is_deterministic = 1 THEN 0 ELSE 1 END',
+        );
       }
     },
     beforeOpen: (details) async {
@@ -343,6 +386,107 @@ class AppDatabase extends _$AppDatabase {
     await (delete(customTools)..where((row) => row.id.equals(id))).go();
   }
 
+  // Unified tools table
+
+  Future<List<ToolRow>> allTools() async {
+    return (select(
+      tools,
+    )..orderBy([(row) => OrderingTerm.asc(row.displayName)])).get();
+  }
+
+  Future<List<ToolRow>> enabledTools() async {
+    return (select(tools)
+          ..where((row) => row.enabled.equals(true))
+          ..orderBy([(row) => OrderingTerm.asc(row.displayName)]))
+        .get();
+  }
+
+  Future<ToolRow?> toolById(String id) async {
+    return (select(tools)..where((row) => row.id.equals(id))).getSingleOrNull();
+  }
+
+  void _validateToolRow(ToolRow tool) {
+    final decoded = _decodeList(tool.commonCommandsJson);
+    final commands = [
+      for (final item in decoded)
+        if (item is String && item.trim().isNotEmpty) item.trim(),
+    ];
+    if (!tool.isAbstract && (commands.isEmpty || commands.length > 10)) {
+      throw const FormatException(
+        'Deterministic tools require between 1 and 10 common commands.',
+      );
+    }
+    if (tool.isAbstract && commands.length > 10) {
+      throw const FormatException(
+        'Abstract tools allow at most 10 common commands.',
+      );
+    }
+  }
+
+  ToolsCompanion _toolCompanion(ToolRow tool) {
+    return ToolsCompanion.insert(
+      id: tool.id,
+      displayName: tool.displayName,
+      description: tool.description,
+      parametersJson: Value(tool.parametersJson),
+      commonCommandsJson: Value(tool.commonCommandsJson),
+      isAbstract: Value(tool.isAbstract),
+      isBuiltIn: Value(tool.isBuiltIn),
+      isInternal: Value(tool.isInternal),
+      enabled: Value(tool.enabled),
+      regexPattern: Value(tool.regexPattern),
+      actionType: Value(tool.actionType),
+      actionConfigJson: Value(tool.actionConfigJson),
+      embeddingContentHash: Value(tool.embeddingContentHash),
+      priority: Value(tool.priority),
+      createdAt: tool.createdAt,
+      updatedAt: tool.updatedAt,
+    );
+  }
+
+  Future<void> saveTool(ToolRow tool) async {
+    _validateToolRow(tool);
+    await into(tools).insertOnConflictUpdate(_toolCompanion(tool));
+  }
+
+  Future<void> saveToolsBatch(List<ToolRow> rows) async {
+    if (rows.isEmpty) return;
+    for (final tool in rows) {
+      _validateToolRow(tool);
+    }
+    await batch((b) {
+      b.insertAllOnConflictUpdate(tools, [
+        for (final tool in rows) _toolCompanion(tool),
+      ]);
+    });
+  }
+
+  Future<void> setToolEnabled(String id, bool enabled) async {
+    await (update(tools)..where((row) => row.id.equals(id))).write(
+      ToolsCompanion(
+        enabled: Value(enabled),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+  }
+
+  Future<void> updateToolEmbeddingHash(String id, String? hash) async {
+    await (update(tools)..where((row) => row.id.equals(id))).write(
+      ToolsCompanion(
+        embeddingContentHash: Value(hash),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+  }
+
+  Future<void> deleteTool(String id) async {
+    final existing = await toolById(id);
+    if (existing != null && existing.isBuiltIn) {
+      throw StateError('Built-in tools cannot be deleted.');
+    }
+    await (delete(tools)..where((row) => row.id.equals(id))).go();
+  }
+
   /// Seeds the default providers shipped by Kritha with stable UUIDs.
   /// Called once when the providers table is created.
   Future<void> seedDefaultProviders() async {
@@ -392,6 +536,14 @@ class AppDatabase extends _$AppDatabase {
         id: '11111111-1111-1111-1111-111111111106',
         alias: 'openai',
         baseUrl: Value('https://api.openai.com/v1'),
+        apiKey: const Value.absent(),
+        createdAt: now,
+        updatedAt: now,
+      ),
+      ProvidersCompanion.insert(
+        id: '11111111-1111-1111-1111-111111111107',
+        alias: 'openrouter',
+        baseUrl: Value('https://openrouter.ai/api/v1'),
         apiKey: const Value.absent(),
         createdAt: now,
         updatedAt: now,
@@ -999,6 +1151,24 @@ class AppDatabase extends _$AppDatabase {
 
   Future<void> setOnboardingCompleted(bool completed) async {
     await setActionPreference('app.onboardingCompleted', completed.toString());
+  }
+
+  Future<bool> toolEmbeddingTipShown() async {
+    return await actionPreference('app.toolEmbeddingTipShown') == 'true';
+  }
+
+  Future<void> setToolEmbeddingTipShown(bool shown) async {
+    await setActionPreference('app.toolEmbeddingTipShown', shown.toString());
+  }
+
+  Future<bool> useEmbeddingBeforeRegex() async {
+    final raw = await actionPreference('app.useEmbeddingBeforeRegex');
+    if (raw == null) return true;
+    return raw == 'true';
+  }
+
+  Future<void> setUseEmbeddingBeforeRegex(bool enabled) async {
+    await setActionPreference('app.useEmbeddingBeforeRegex', enabled.toString());
   }
 
   ModelRecord _mapModelRecord(Model row) {
