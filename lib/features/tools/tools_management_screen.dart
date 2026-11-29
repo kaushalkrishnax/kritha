@@ -13,16 +13,11 @@ import '../../widgets/back_navigation.dart';
 import '../../widgets/create_popup.dart';
 import '../../widgets/kritha_form_field.dart';
 import '../intelligence/providers/providers.dart';
+import '../intelligence/tools/device_tool_executor.dart';
 import '../intelligence/tools/tool_embedding_service.dart';
-import '../intelligence/tools/tool_seed_catalog.dart';
 import '../models/widgets/workspace_header.dart';
 
-final toolsListProvider = FutureProvider<List<ToolRow>>((ref) async {
-  final db = ref.watch(databaseProvider);
-  final registry = ref.watch(toolRegistryProvider);
-  await seedBuiltInToolsIfNeeded(db, registry);
-  return db.allTools();
-});
+final toolsListProvider = allToolRowsProvider;
 
 class ToolsManagementScreen extends ConsumerStatefulWidget {
   const ToolsManagementScreen({super.key});
@@ -218,8 +213,11 @@ class _ToolCardState extends ConsumerState<_ToolCard> {
   late final TextEditingController _idController;
   late final TextEditingController _displayNameController;
   late final TextEditingController _descriptionController;
+  late final TextEditingController _toolResponseController;
   late final TextEditingController _parametersController;
   late final TextEditingController _actionController;
+  late final TextEditingController _runningStatusController;
+  late final TextEditingController _completedStatusController;
   late final TextEditingController _commandInputController;
   late List<String> _commands;
   String? _errorText;
@@ -235,11 +233,20 @@ class _ToolCardState extends ConsumerState<_ToolCard> {
     _descriptionController = TextEditingController(
       text: widget.tool.description,
     );
+    _toolResponseController = TextEditingController(
+      text: ToolResponseFormatter.previewForTool(widget.tool.id),
+    );
     _parametersController = TextEditingController(
       text: widget.tool.parametersJson,
     );
     _actionController = TextEditingController(
       text: _extractAction(widget.tool.actionConfigJson ?? '{}'),
+    );
+    _runningStatusController = TextEditingController(
+      text: widget.tool.runningStatus ?? '',
+    );
+    _completedStatusController = TextEditingController(
+      text: widget.tool.completedStatus ?? '',
     );
     _commandInputController = TextEditingController();
     _commands = List<String>.from(
@@ -258,6 +265,8 @@ class _ToolCardState extends ConsumerState<_ToolCard> {
       _actionController.text = _extractAction(
         widget.tool.actionConfigJson ?? '{}',
       );
+      _runningStatusController.text = widget.tool.runningStatus ?? '';
+      _completedStatusController.text = widget.tool.completedStatus ?? '';
       _commands = List<String>.from(
         ToolEmbeddingService.decodeCommonCommands(
           widget.tool.commonCommandsJson,
@@ -271,8 +280,11 @@ class _ToolCardState extends ConsumerState<_ToolCard> {
     _idController.dispose();
     _displayNameController.dispose();
     _descriptionController.dispose();
+    _toolResponseController.dispose();
     _parametersController.dispose();
     _actionController.dispose();
+    _runningStatusController.dispose();
+    _completedStatusController.dispose();
     _commandInputController.dispose();
     super.dispose();
   }
@@ -336,6 +348,8 @@ class _ToolCardState extends ConsumerState<_ToolCard> {
     });
 
     final now = DateTime.now();
+    final runningStatus = _runningStatusController.text.trim();
+    final completedStatus = _completedStatusController.text.trim();
     final updatedBase = widget.tool.copyWith(
       displayName: displayName,
       description: widget.tool.isBuiltIn
@@ -346,6 +360,8 @@ class _ToolCardState extends ConsumerState<_ToolCard> {
       actionConfigJson: widget.tool.isBuiltIn
           ? Value(widget.tool.actionConfigJson)
           : Value(jsonEncode({'action': _actionController.text.trim()})),
+      runningStatus: Value(runningStatus.isEmpty ? null : runningStatus),
+      completedStatus: Value(completedStatus.isEmpty ? null : completedStatus),
       updatedAt: now,
     );
     final hash = ToolEmbeddingService.computeContentHash(updatedBase);
@@ -502,6 +518,19 @@ class _ToolCardState extends ConsumerState<_ToolCard> {
                           )
                         : null,
                   ),
+                  if (!tool.isAbstract) ...[
+                    SizedBox(height: KrithaSpacing.s10),
+                    KrithaFormField(
+                      label: 'Tool Response',
+                      controller: _toolResponseController,
+                      enabled: false,
+                      trailing: Icon(
+                        Icons.lock_outline,
+                        size: 16,
+                        color: KrithaColors.textDimmed,
+                      ),
+                    ),
+                  ],
                   if (!tool.isBuiltIn) ...[
                     SizedBox(height: KrithaSpacing.s10),
                     KrithaFormField(
@@ -515,6 +544,18 @@ class _ToolCardState extends ConsumerState<_ToolCard> {
                       maxLines: 3,
                     ),
                   ],
+                  SizedBox(height: KrithaSpacing.s10),
+                  KrithaFormField(
+                    label:
+                        'Running Status (optional, default: Calling tool: ${tool.id})',
+                    controller: _runningStatusController,
+                  ),
+                  SizedBox(height: KrithaSpacing.s10),
+                  KrithaFormField(
+                    label:
+                        'Completed Status (optional, default: Called tool: ${tool.id})',
+                    controller: _completedStatusController,
+                  ),
                   SizedBox(height: KrithaSpacing.s12),
                   Text(
                     'Common Commands (${_commands.length}/10)',
@@ -607,6 +648,8 @@ class _CreateCustomToolDialogState extends State<_CreateCustomToolDialog> {
   final _parametersController = TextEditingController(
     text: '{"type":"object","properties":{}}',
   );
+  final _runningStatusController = TextEditingController();
+  final _completedStatusController = TextEditingController();
   final _commandController = TextEditingController();
   final List<String> _commands = [];
   String? _errorText;
@@ -618,6 +661,8 @@ class _CreateCustomToolDialogState extends State<_CreateCustomToolDialog> {
     _descriptionController.dispose();
     _actionController.dispose();
     _parametersController.dispose();
+    _runningStatusController.dispose();
+    _completedStatusController.dispose();
     _commandController.dispose();
     super.dispose();
   }
@@ -660,6 +705,8 @@ class _CreateCustomToolDialogState extends State<_CreateCustomToolDialog> {
 
     final now = DateTime.now();
     final actionTarget = _actionController.text.trim();
+    final runningStatus = _runningStatusController.text.trim();
+    final completedStatus = _completedStatusController.text.trim();
     final isHttp =
         actionTarget.startsWith('http://') ||
         actionTarget.startsWith('https://');
@@ -678,6 +725,8 @@ class _CreateCustomToolDialogState extends State<_CreateCustomToolDialog> {
         actionType: isHttp ? 'http_webhook' : 'android_intent',
         actionConfigJson: jsonEncode({'action': actionTarget}),
         embeddingContentHash: null,
+        runningStatus: runningStatus.isEmpty ? null : runningStatus,
+        completedStatus: completedStatus.isEmpty ? null : completedStatus,
         priority: 0,
         createdAt: now,
         updatedAt: now,
@@ -730,6 +779,16 @@ class _CreateCustomToolDialogState extends State<_CreateCustomToolDialog> {
               label: 'Parameters JSON Schema',
               controller: _parametersController,
               maxLines: 3,
+            ),
+            SizedBox(height: KrithaSpacing.s10),
+            KrithaFormField(
+              label: 'Running Status (optional, e.g. Opening URL)',
+              controller: _runningStatusController,
+            ),
+            SizedBox(height: KrithaSpacing.s10),
+            KrithaFormField(
+              label: 'Completed Status (optional, e.g. Opened URL)',
+              controller: _completedStatusController,
             ),
             SizedBox(height: KrithaSpacing.s10),
             if (_commands.isNotEmpty) ...[

@@ -22,16 +22,39 @@ Future<void> seedBuiltInToolsIfNeeded(
   ToolRegistry registry,
 ) async {
   final existing = await db.allTools();
-  final existingIds = {for (final row in existing) row.id};
+  final existingById = {for (final row in existing) row.id: row};
   final now = DateTime.now();
-  final toInsert = <ToolRow>[];
+  final toSave = <ToolRow>[];
 
   for (final tool in registry.allTools) {
     if (!tool.isBuiltIn || tool.isInternal) continue;
     final id = tool.definition.name;
-    if (existingIds.contains(id)) continue;
-
     final meta = canonicalToolSeedMeta[id];
+    final existingRow = existingById[id];
+    if (existingRow != null) {
+      final needsRunning =
+          (existingRow.runningStatus == null ||
+              existingRow.runningStatus!.trim().isEmpty) &&
+          meta?.runningStatus != null;
+      final needsCompleted =
+          (existingRow.completedStatus == null ||
+              existingRow.completedStatus!.trim().isEmpty) &&
+          meta?.completedStatus != null;
+      if (needsRunning || needsCompleted) {
+        toSave.add(
+          existingRow.copyWith(
+            runningStatus: needsRunning
+                ? Value(meta?.runningStatus)
+                : Value(existingRow.runningStatus),
+            completedStatus: needsCompleted
+                ? Value(meta?.completedStatus)
+                : Value(existingRow.completedStatus),
+          ),
+        );
+      }
+      continue;
+    }
+
     final isAbstract = meta != null
         ? meta.isAbstract
         : tool.tier != ToolTier.deterministic;
@@ -61,15 +84,17 @@ Future<void> seedBuiltInToolsIfNeeded(
       actionType: 'native',
       actionConfigJson: '{}',
       embeddingContentHash: null,
+      runningStatus: meta?.runningStatus ?? tool.runningStatus,
+      completedStatus: meta?.completedStatus ?? tool.completedStatus,
       priority: meta?.priority ?? 0,
       createdAt: now,
       updatedAt: now,
     );
     final hash = ToolEmbeddingService.computeContentHash(row);
-    toInsert.add(row.copyWith(embeddingContentHash: Value(hash)));
+    toSave.add(row.copyWith(embeddingContentHash: Value(hash)));
   }
 
-  if (toInsert.isNotEmpty) {
-    await db.saveToolsBatch(toInsert);
+  if (toSave.isNotEmpty) {
+    await db.saveToolsBatch(toSave);
   }
 }

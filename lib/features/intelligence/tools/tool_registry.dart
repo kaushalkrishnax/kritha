@@ -4,6 +4,7 @@ import 'dart:convert';
 import '../../../data/app_database.dart';
 import '../models/task_registry.dart';
 import '../models/tool_models.dart';
+import 'canonical_tool_seed_data.dart';
 import 'device_tool_executor.dart';
 
 // Categorizes which routing tier handles a tool.
@@ -41,6 +42,8 @@ class RegisteredTool {
     this.enabled = true,
     this.regexPattern,
     this.priority = 0,
+    this.runningStatus,
+    this.completedStatus,
   });
 
   final ToolDefinition definition;
@@ -54,8 +57,22 @@ class RegisteredTool {
   final bool enabled;
   final String? regexPattern;
   final int priority;
+  final String? runningStatus;
+  final String? completedStatus;
 
   bool get isAbstract => tier == ToolTier.abstractTool;
+
+  String get effectiveRunningStatus {
+    final custom = runningStatus?.trim();
+    if (custom != null && custom.isNotEmpty) return custom;
+    return 'Calling tool: ${definition.name}';
+  }
+
+  String get effectiveCompletedStatus {
+    final custom = completedStatus?.trim();
+    if (custom != null && custom.isNotEmpty) return custom;
+    return 'Called tool: ${definition.name}';
+  }
 
   RegisteredTool copyWith({
     ToolDefinition? definition,
@@ -69,6 +86,8 @@ class RegisteredTool {
     bool? enabled,
     String? regexPattern,
     int? priority,
+    String? runningStatus,
+    String? completedStatus,
   }) {
     return RegisteredTool(
       definition: definition ?? this.definition,
@@ -82,6 +101,8 @@ class RegisteredTool {
       enabled: enabled ?? this.enabled,
       regexPattern: regexPattern ?? this.regexPattern,
       priority: priority ?? this.priority,
+      runningStatus: runningStatus ?? this.runningStatus,
+      completedStatus: completedStatus ?? this.completedStatus,
     );
   }
 }
@@ -123,6 +144,7 @@ class ToolRegistry {
       final row = rowById[id];
       if (row == null) continue;
       final existing = _tools[id]!;
+      final meta = canonicalToolSeedMeta[id];
       _tools[id] = existing.copyWith(
         displayName: row.displayName,
         commonCommands: _decodeCommands(row.commonCommandsJson),
@@ -131,6 +153,8 @@ class ToolRegistry {
         regexPattern: row.regexPattern,
         priority: row.priority,
         tier: row.isAbstract ? ToolTier.abstractTool : ToolTier.deterministic,
+        runningStatus: row.runningStatus ?? meta?.runningStatus,
+        completedStatus: row.completedStatus ?? meta?.completedStatus,
       );
     }
 
@@ -153,6 +177,8 @@ class ToolRegistry {
         enabled: row.enabled,
         regexPattern: row.regexPattern,
         priority: row.priority,
+        runningStatus: row.runningStatus,
+        completedStatus: row.completedStatus,
         tier: row.isAbstract ? ToolTier.abstractTool : ToolTier.custom,
         execute: (call) => DeviceToolExecutor.executeCustomAction(
           toolId: row.id,
@@ -278,10 +304,15 @@ class ToolRegistry {
     }
     try {
       final output = await tool.execute(call);
+      final isError =
+          output['status'] == 'error' ||
+          (output['error'] is String &&
+              (output['error'] as String).trim().isNotEmpty);
       return ToolResult(
         toolCallId: call.id,
         toolName: call.name,
         result: output,
+        isError: isError,
       );
     } on Object catch (error) {
       return ToolResult(

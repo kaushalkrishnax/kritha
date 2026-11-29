@@ -22,6 +22,7 @@ abstract class AiResponse with _$AiResponse {
       toJson: _latencyToJson,
     )
     required Duration latency,
+    @Default('') String thinking,
     @Default(<ToolCall>[]) List<ToolCall> toolCalls,
     @Default(<String, String>{}) Map<String, String> metadata,
     @Default(<String, dynamic>{}) Map<String, dynamic> providerMetadata,

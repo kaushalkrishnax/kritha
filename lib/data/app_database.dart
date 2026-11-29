@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../models/chat_activity.dart';
 import '../models/chat_attachment.dart';
 import '../models/chat_message.dart';
 import '../models/chat_session.dart';
@@ -51,6 +52,7 @@ class ChatEntries extends Table {
   TextColumn get content => text()();
   DateTimeColumn get createdAt => dateTime()();
   TextColumn get attachmentsJson => text().withDefault(const Constant('[]'))();
+  TextColumn get segmentsJson => text().withDefault(const Constant('[]'))();
 
   @override
   Set<Column<Object>> get primaryKey => {id};
@@ -194,6 +196,8 @@ class Tools extends Table {
       text().withDefault(const Constant('native'))();
   TextColumn get actionConfigJson => text().nullable()();
   TextColumn get embeddingContentHash => text().nullable()();
+  TextColumn get runningStatus => text().nullable()();
+  TextColumn get completedStatus => text().nullable()();
   IntColumn get priority => integer().withDefault(const Constant(0))();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
@@ -230,7 +234,7 @@ class AppDatabase extends _$AppDatabase {
       );
 
   @override
-  int get schemaVersion => 12;
+  int get schemaVersion => 13;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -281,6 +285,11 @@ class AppDatabase extends _$AppDatabase {
         await customStatement(
           'UPDATE tools SET is_abstract = CASE WHEN is_deterministic = 1 THEN 0 ELSE 1 END',
         );
+      }
+      if (from < 13) {
+        await migrator.addColumn(tools, tools.runningStatus);
+        await migrator.addColumn(tools, tools.completedStatus);
+        await migrator.addColumn(chatEntries, chatEntries.segmentsJson);
       }
     },
     beforeOpen: (details) async {
@@ -438,6 +447,8 @@ class AppDatabase extends _$AppDatabase {
       actionType: Value(tool.actionType),
       actionConfigJson: Value(tool.actionConfigJson),
       embeddingContentHash: Value(tool.embeddingContentHash),
+      runningStatus: Value(tool.runningStatus),
+      completedStatus: Value(tool.completedStatus),
       priority: Value(tool.priority),
       createdAt: tool.createdAt,
       updatedAt: tool.updatedAt,
@@ -669,6 +680,7 @@ class AppDatabase extends _$AppDatabase {
         content: message.text,
         createdAt: message.createdAt,
         attachmentsJson: Value(_encodeAttachments(message.attachments)),
+        segmentsJson: Value(_encodeSegments(message.segments)),
       ),
     );
   }
@@ -730,6 +742,7 @@ class AppDatabase extends _$AppDatabase {
             content: message.text,
             createdAt: message.createdAt,
             attachmentsJson: Value(_encodeAttachments(message.attachments)),
+            segmentsJson: Value(_encodeSegments(message.segments)),
           ),
       ]);
     });
@@ -1163,12 +1176,40 @@ class AppDatabase extends _$AppDatabase {
 
   Future<bool> useEmbeddingBeforeRegex() async {
     final raw = await actionPreference('app.useEmbeddingBeforeRegex');
-    if (raw == null) return true;
     return raw == 'true';
   }
 
   Future<void> setUseEmbeddingBeforeRegex(bool enabled) async {
     await setActionPreference('app.useEmbeddingBeforeRegex', enabled.toString());
+  }
+
+  Future<List<String>> recentlyUsedToolIds() async {
+    final raw = await actionPreference('app.recentlyUsedTools');
+    if (raw == null || raw.isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        return [
+          for (final item in decoded)
+            if (item is String && item.trim().isNotEmpty) item.trim(),
+        ];
+      }
+    } on FormatException {
+      // Ignore malformed stored preferences.
+    }
+    return const [];
+  }
+
+  Future<void> recordToolUsage(String toolId) async {
+    final id = toolId.trim();
+    if (id.isEmpty) return;
+    final current = await recentlyUsedToolIds();
+    final updated = [
+      id,
+      for (final existing in current)
+        if (existing != id) existing,
+    ].take(60).toList();
+    await setActionPreference('app.recentlyUsedTools', jsonEncode(updated));
   }
 
   ModelRecord _mapModelRecord(Model row) {
@@ -1258,6 +1299,7 @@ class AppDatabase extends _$AppDatabase {
       text: row.content,
       createdAt: row.createdAt,
       attachments: _decodeAttachments(row.attachmentsJson),
+      segments: _decodeSegments(row.segmentsJson),
     );
   }
 
@@ -1285,6 +1327,28 @@ class AppDatabase extends _$AppDatabase {
       return [
         for (final item in decoded)
           if (item is Map<String, dynamic>) ChatAttachment.fromJson(item),
+      ];
+    } on FormatException {
+      return const [];
+    }
+  }
+
+  String _encodeSegments(List<ChatSegment> segments) {
+    if (segments.isEmpty) return '[]';
+    return jsonEncode([for (final item in segments) item.toJson()]);
+  }
+
+  List<ChatSegment> _decodeSegments(String raw) {
+    if (raw.isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return [
+        for (final item in decoded)
+          if (item is Map)
+            ChatSegment.fromJson({
+              for (final e in item.entries) '${e.key}': e.value,
+            }),
       ];
     } on FormatException {
       return const [];

@@ -278,8 +278,10 @@ class LiteRtLmLocalProvider
       stopwatch.stop();
       final toolCalls = parseToolCalls(response);
       final cleanText = _stripToolSyntax(response.text);
+      final channelThinking = _extractChannelThinking(response);
       return AiResponse(
         text: cleanText,
+        thinking: channelThinking,
         modelId: model.id,
         latency: stopwatch.elapsed,
         toolCalls: toolCalls,
@@ -331,6 +333,7 @@ class LiteRtLmLocalProvider
           }
           final stopwatch = Stopwatch()..start();
           final buffer = StringBuffer();
+          final thinkingBuffer = StringBuffer();
           final collectedCalls = <ToolCall>[];
           final forcePromptFallback = _shouldUsePromptToolFallback(
             request,
@@ -354,19 +357,27 @@ class LiteRtLmLocalProvider
                     if (chunkCalls.isNotEmpty) {
                       collectedCalls.addAll(chunkCalls);
                     }
+                    final thoughtDelta = _extractChannelThinking(chunk);
+                    if (thoughtDelta.isNotEmpty) {
+                      thinkingBuffer.write(thoughtDelta);
+                    }
                     final delta = chunk.text;
                     if (delta.isNotEmpty) {
                       buffer.write(delta);
-                      final visible = _stripToolSyntax(buffer.toString());
-                      if (visible.isNotEmpty && !_containsPartialToolSyntax(buffer.toString())) {
-                        controller.add(
-                          AiResponse(
-                            text: visible,
-                            modelId: model.id,
-                            latency: stopwatch.elapsed,
-                          ),
-                        );
-                      }
+                    }
+                    final visible = _stripToolSyntax(buffer.toString());
+                    final hasVisible =
+                        visible.isNotEmpty &&
+                        !_containsPartialToolSyntax(buffer.toString());
+                    if (thoughtDelta.isNotEmpty || hasVisible) {
+                      controller.add(
+                        AiResponse(
+                          text: hasVisible ? visible : '',
+                          thinking: thinkingBuffer.toString(),
+                          modelId: model.id,
+                          latency: stopwatch.elapsed,
+                        ),
+                      );
                     }
                   },
                   onError: (Object error, StackTrace stackTrace) async {
@@ -377,6 +388,7 @@ class LiteRtLmLocalProvider
                         _shouldAttachTools(request)) {
                       retriedFallback = true;
                       buffer.clear();
+                      thinkingBuffer.clear();
                       collectedCalls.clear();
                       listenStream(usePromptFallback: true);
                       return;
@@ -400,6 +412,7 @@ class LiteRtLmLocalProvider
                       controller.add(
                         AiResponse(
                           text: cleanText,
+                          thinking: thinkingBuffer.toString(),
                           modelId: model.id,
                           latency: stopwatch.elapsed,
                           toolCalls: List.unmodifiable(collectedCalls),
@@ -823,6 +836,15 @@ bool _containsPartialToolSyntax(String text) {
     return true;
   }
   return false;
+}
+
+String _extractChannelThinking(lite.Message message) {
+  final channels = message.channels;
+  if (channels.isEmpty) return '';
+  return channels['thought'] ??
+      channels['thinking'] ??
+      channels['reasoning'] ??
+      '';
 }
 
 String _stripToolSyntax(String text) {

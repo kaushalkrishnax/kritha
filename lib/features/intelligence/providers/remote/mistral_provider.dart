@@ -94,8 +94,12 @@ class MistralProvider with ToolCallingAdapter implements InferenceProvider {
         request: _buildRequest(request, model),
       );
       stopwatch.stop();
+      final firstChoice = response.choices.isNotEmpty
+          ? response.choices.first
+          : null;
       return AiResponse(
         text: response.text ?? '',
+        thinking: _extractThinking(firstChoice?.message?.content),
         modelId: model.id,
         latency: stopwatch.elapsed,
         toolCalls: _callsFromSdk(response.toolCalls),
@@ -118,6 +122,7 @@ class MistralProvider with ToolCallingAdapter implements InferenceProvider {
     final client = _createClient(credential);
     final stopwatch = Stopwatch()..start();
     final buffer = StringBuffer();
+    final thinkingBuffer = StringBuffer();
     final pendingCalls = <int, _PendingMistralToolCall>{};
     try {
       await for (final chunk in client.chat.createStream(
@@ -143,14 +148,20 @@ class MistralProvider with ToolCallingAdapter implements InferenceProvider {
           }
         }
         final content = delta.content;
+        final thoughtChunk = _extractThinking(content);
         final text = switch (content) {
           mis.MessageTextContent(:final text) => text,
+          mis.MessagePartsContent() => content.text,
           _ => null,
         };
-        if (text == null || text.isEmpty) continue;
-        buffer.write(text);
+        final hasText = text != null && text.isNotEmpty;
+        final hasThought = thoughtChunk.isNotEmpty;
+        if (hasThought) thinkingBuffer.write(thoughtChunk);
+        if (hasText) buffer.write(text);
+        if (!hasText && !hasThought) continue;
         yield AiResponse(
           text: buffer.toString(),
+          thinking: thinkingBuffer.toString(),
           modelId: model.id,
           latency: stopwatch.elapsed,
         );
@@ -172,6 +183,7 @@ class MistralProvider with ToolCallingAdapter implements InferenceProvider {
         if (calls.isNotEmpty) {
           yield AiResponse(
             text: buffer.toString(),
+            thinking: thinkingBuffer.toString(),
             modelId: model.id,
             latency: stopwatch.elapsed,
             toolCalls: calls,
@@ -414,6 +426,21 @@ class MistralProvider with ToolCallingAdapter implements InferenceProvider {
       tools: includeTools ? _typedTools(request.tools) : null,
       toolChoice: includeTools ? _typedToolChoice(request.toolChoice) : null,
     );
+  }
+
+  String _extractThinking(mis.MessageContent? content) {
+    if (content is! mis.MessagePartsContent) return '';
+    final buffer = StringBuffer();
+    for (final part in content.parts) {
+      if (part is mis.ThinkContentPart) {
+        for (final inner in part.thinking) {
+          if (inner is mis.TextContentPart && inner.text.isNotEmpty) {
+            buffer.write(inner.text);
+          }
+        }
+      }
+    }
+    return buffer.toString();
   }
 
   Map<String, String> _usageMetadata(mis.UsageInfo? usage) {

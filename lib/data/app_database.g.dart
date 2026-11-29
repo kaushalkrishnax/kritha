@@ -481,6 +481,18 @@ class $ChatEntriesTable extends ChatEntries
     requiredDuringInsert: false,
     defaultValue: const Constant('[]'),
   );
+  static const VerificationMeta _segmentsJsonMeta = const VerificationMeta(
+    'segmentsJson',
+  );
+  @override
+  late final GeneratedColumn<String> segmentsJson = GeneratedColumn<String>(
+    'segments_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -489,6 +501,7 @@ class $ChatEntriesTable extends ChatEntries
     content,
     createdAt,
     attachmentsJson,
+    segmentsJson,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -546,6 +559,15 @@ class $ChatEntriesTable extends ChatEntries
         ),
       );
     }
+    if (data.containsKey('segments_json')) {
+      context.handle(
+        _segmentsJsonMeta,
+        segmentsJson.isAcceptableOrUnknown(
+          data['segments_json']!,
+          _segmentsJsonMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -579,6 +601,10 @@ class $ChatEntriesTable extends ChatEntries
         DriftSqlType.string,
         data['${effectivePrefix}attachments_json'],
       )!,
+      segmentsJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}segments_json'],
+      )!,
     );
   }
 
@@ -595,6 +621,7 @@ class ChatEntry extends DataClass implements Insertable<ChatEntry> {
   final String content;
   final DateTime createdAt;
   final String attachmentsJson;
+  final String segmentsJson;
   const ChatEntry({
     required this.id,
     required this.sessionId,
@@ -602,6 +629,7 @@ class ChatEntry extends DataClass implements Insertable<ChatEntry> {
     required this.content,
     required this.createdAt,
     required this.attachmentsJson,
+    required this.segmentsJson,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -612,6 +640,7 @@ class ChatEntry extends DataClass implements Insertable<ChatEntry> {
     map['content'] = Variable<String>(content);
     map['created_at'] = Variable<DateTime>(createdAt);
     map['attachments_json'] = Variable<String>(attachmentsJson);
+    map['segments_json'] = Variable<String>(segmentsJson);
     return map;
   }
 
@@ -623,6 +652,7 @@ class ChatEntry extends DataClass implements Insertable<ChatEntry> {
       content: Value(content),
       createdAt: Value(createdAt),
       attachmentsJson: Value(attachmentsJson),
+      segmentsJson: Value(segmentsJson),
     );
   }
 
@@ -638,6 +668,7 @@ class ChatEntry extends DataClass implements Insertable<ChatEntry> {
       content: serializer.fromJson<String>(json['content']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       attachmentsJson: serializer.fromJson<String>(json['attachmentsJson']),
+      segmentsJson: serializer.fromJson<String>(json['segmentsJson']),
     );
   }
   @override
@@ -650,6 +681,7 @@ class ChatEntry extends DataClass implements Insertable<ChatEntry> {
       'content': serializer.toJson<String>(content),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'attachmentsJson': serializer.toJson<String>(attachmentsJson),
+      'segmentsJson': serializer.toJson<String>(segmentsJson),
     };
   }
 
@@ -660,6 +692,7 @@ class ChatEntry extends DataClass implements Insertable<ChatEntry> {
     String? content,
     DateTime? createdAt,
     String? attachmentsJson,
+    String? segmentsJson,
   }) => ChatEntry(
     id: id ?? this.id,
     sessionId: sessionId ?? this.sessionId,
@@ -667,6 +700,7 @@ class ChatEntry extends DataClass implements Insertable<ChatEntry> {
     content: content ?? this.content,
     createdAt: createdAt ?? this.createdAt,
     attachmentsJson: attachmentsJson ?? this.attachmentsJson,
+    segmentsJson: segmentsJson ?? this.segmentsJson,
   );
   ChatEntry copyWithCompanion(ChatEntriesCompanion data) {
     return ChatEntry(
@@ -678,6 +712,9 @@ class ChatEntry extends DataClass implements Insertable<ChatEntry> {
       attachmentsJson: data.attachmentsJson.present
           ? data.attachmentsJson.value
           : this.attachmentsJson,
+      segmentsJson: data.segmentsJson.present
+          ? data.segmentsJson.value
+          : this.segmentsJson,
     );
   }
 
@@ -689,14 +726,22 @@ class ChatEntry extends DataClass implements Insertable<ChatEntry> {
           ..write('role: $role, ')
           ..write('content: $content, ')
           ..write('createdAt: $createdAt, ')
-          ..write('attachmentsJson: $attachmentsJson')
+          ..write('attachmentsJson: $attachmentsJson, ')
+          ..write('segmentsJson: $segmentsJson')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, sessionId, role, content, createdAt, attachmentsJson);
+  int get hashCode => Object.hash(
+    id,
+    sessionId,
+    role,
+    content,
+    createdAt,
+    attachmentsJson,
+    segmentsJson,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -706,7 +751,8 @@ class ChatEntry extends DataClass implements Insertable<ChatEntry> {
           other.role == this.role &&
           other.content == this.content &&
           other.createdAt == this.createdAt &&
-          other.attachmentsJson == this.attachmentsJson);
+          other.attachmentsJson == this.attachmentsJson &&
+          other.segmentsJson == this.segmentsJson);
 }
 
 class ChatEntriesCompanion extends UpdateCompanion<ChatEntry> {
@@ -716,6 +762,7 @@ class ChatEntriesCompanion extends UpdateCompanion<ChatEntry> {
   final Value<String> content;
   final Value<DateTime> createdAt;
   final Value<String> attachmentsJson;
+  final Value<String> segmentsJson;
   final Value<int> rowid;
   const ChatEntriesCompanion({
     this.id = const Value.absent(),
@@ -724,6 +771,7 @@ class ChatEntriesCompanion extends UpdateCompanion<ChatEntry> {
     this.content = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.attachmentsJson = const Value.absent(),
+    this.segmentsJson = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ChatEntriesCompanion.insert({
@@ -733,6 +781,7 @@ class ChatEntriesCompanion extends UpdateCompanion<ChatEntry> {
     required String content,
     required DateTime createdAt,
     this.attachmentsJson = const Value.absent(),
+    this.segmentsJson = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        role = Value(role),
@@ -745,6 +794,7 @@ class ChatEntriesCompanion extends UpdateCompanion<ChatEntry> {
     Expression<String>? content,
     Expression<DateTime>? createdAt,
     Expression<String>? attachmentsJson,
+    Expression<String>? segmentsJson,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -754,6 +804,7 @@ class ChatEntriesCompanion extends UpdateCompanion<ChatEntry> {
       if (content != null) 'content': content,
       if (createdAt != null) 'created_at': createdAt,
       if (attachmentsJson != null) 'attachments_json': attachmentsJson,
+      if (segmentsJson != null) 'segments_json': segmentsJson,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -765,6 +816,7 @@ class ChatEntriesCompanion extends UpdateCompanion<ChatEntry> {
     Value<String>? content,
     Value<DateTime>? createdAt,
     Value<String>? attachmentsJson,
+    Value<String>? segmentsJson,
     Value<int>? rowid,
   }) {
     return ChatEntriesCompanion(
@@ -774,6 +826,7 @@ class ChatEntriesCompanion extends UpdateCompanion<ChatEntry> {
       content: content ?? this.content,
       createdAt: createdAt ?? this.createdAt,
       attachmentsJson: attachmentsJson ?? this.attachmentsJson,
+      segmentsJson: segmentsJson ?? this.segmentsJson,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -799,6 +852,9 @@ class ChatEntriesCompanion extends UpdateCompanion<ChatEntry> {
     if (attachmentsJson.present) {
       map['attachments_json'] = Variable<String>(attachmentsJson.value);
     }
+    if (segmentsJson.present) {
+      map['segments_json'] = Variable<String>(segmentsJson.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -814,6 +870,7 @@ class ChatEntriesCompanion extends UpdateCompanion<ChatEntry> {
           ..write('content: $content, ')
           ..write('createdAt: $createdAt, ')
           ..write('attachmentsJson: $attachmentsJson, ')
+          ..write('segmentsJson: $segmentsJson, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -4560,6 +4617,28 @@ class $ToolsTable extends Tools with TableInfo<$ToolsTable, ToolRow> {
         type: DriftSqlType.string,
         requiredDuringInsert: false,
       );
+  static const VerificationMeta _runningStatusMeta = const VerificationMeta(
+    'runningStatus',
+  );
+  @override
+  late final GeneratedColumn<String> runningStatus = GeneratedColumn<String>(
+    'running_status',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _completedStatusMeta = const VerificationMeta(
+    'completedStatus',
+  );
+  @override
+  late final GeneratedColumn<String> completedStatus = GeneratedColumn<String>(
+    'completed_status',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _priorityMeta = const VerificationMeta(
     'priority',
   );
@@ -4609,6 +4688,8 @@ class $ToolsTable extends Tools with TableInfo<$ToolsTable, ToolRow> {
     actionType,
     actionConfigJson,
     embeddingContentHash,
+    runningStatus,
+    completedStatus,
     priority,
     createdAt,
     updatedAt,
@@ -4727,6 +4808,24 @@ class $ToolsTable extends Tools with TableInfo<$ToolsTable, ToolRow> {
         ),
       );
     }
+    if (data.containsKey('running_status')) {
+      context.handle(
+        _runningStatusMeta,
+        runningStatus.isAcceptableOrUnknown(
+          data['running_status']!,
+          _runningStatusMeta,
+        ),
+      );
+    }
+    if (data.containsKey('completed_status')) {
+      context.handle(
+        _completedStatusMeta,
+        completedStatus.isAcceptableOrUnknown(
+          data['completed_status']!,
+          _completedStatusMeta,
+        ),
+      );
+    }
     if (data.containsKey('priority')) {
       context.handle(
         _priorityMeta,
@@ -4810,6 +4909,14 @@ class $ToolsTable extends Tools with TableInfo<$ToolsTable, ToolRow> {
         DriftSqlType.string,
         data['${effectivePrefix}embedding_content_hash'],
       ),
+      runningStatus: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}running_status'],
+      ),
+      completedStatus: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}completed_status'],
+      ),
       priority: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}priority'],
@@ -4845,6 +4952,8 @@ class ToolRow extends DataClass implements Insertable<ToolRow> {
   final String actionType;
   final String? actionConfigJson;
   final String? embeddingContentHash;
+  final String? runningStatus;
+  final String? completedStatus;
   final int priority;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -4862,6 +4971,8 @@ class ToolRow extends DataClass implements Insertable<ToolRow> {
     required this.actionType,
     this.actionConfigJson,
     this.embeddingContentHash,
+    this.runningStatus,
+    this.completedStatus,
     required this.priority,
     required this.createdAt,
     required this.updatedAt,
@@ -4887,6 +4998,12 @@ class ToolRow extends DataClass implements Insertable<ToolRow> {
     }
     if (!nullToAbsent || embeddingContentHash != null) {
       map['embedding_content_hash'] = Variable<String>(embeddingContentHash);
+    }
+    if (!nullToAbsent || runningStatus != null) {
+      map['running_status'] = Variable<String>(runningStatus);
+    }
+    if (!nullToAbsent || completedStatus != null) {
+      map['completed_status'] = Variable<String>(completedStatus);
     }
     map['priority'] = Variable<int>(priority);
     map['created_at'] = Variable<DateTime>(createdAt);
@@ -4915,6 +5032,12 @@ class ToolRow extends DataClass implements Insertable<ToolRow> {
       embeddingContentHash: embeddingContentHash == null && nullToAbsent
           ? const Value.absent()
           : Value(embeddingContentHash),
+      runningStatus: runningStatus == null && nullToAbsent
+          ? const Value.absent()
+          : Value(runningStatus),
+      completedStatus: completedStatus == null && nullToAbsent
+          ? const Value.absent()
+          : Value(completedStatus),
       priority: Value(priority),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
@@ -4944,6 +5067,8 @@ class ToolRow extends DataClass implements Insertable<ToolRow> {
       embeddingContentHash: serializer.fromJson<String?>(
         json['embeddingContentHash'],
       ),
+      runningStatus: serializer.fromJson<String?>(json['runningStatus']),
+      completedStatus: serializer.fromJson<String?>(json['completedStatus']),
       priority: serializer.fromJson<int>(json['priority']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
@@ -4966,6 +5091,8 @@ class ToolRow extends DataClass implements Insertable<ToolRow> {
       'actionType': serializer.toJson<String>(actionType),
       'actionConfigJson': serializer.toJson<String?>(actionConfigJson),
       'embeddingContentHash': serializer.toJson<String?>(embeddingContentHash),
+      'runningStatus': serializer.toJson<String?>(runningStatus),
+      'completedStatus': serializer.toJson<String?>(completedStatus),
       'priority': serializer.toJson<int>(priority),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
@@ -4986,6 +5113,8 @@ class ToolRow extends DataClass implements Insertable<ToolRow> {
     String? actionType,
     Value<String?> actionConfigJson = const Value.absent(),
     Value<String?> embeddingContentHash = const Value.absent(),
+    Value<String?> runningStatus = const Value.absent(),
+    Value<String?> completedStatus = const Value.absent(),
     int? priority,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -5007,6 +5136,12 @@ class ToolRow extends DataClass implements Insertable<ToolRow> {
     embeddingContentHash: embeddingContentHash.present
         ? embeddingContentHash.value
         : this.embeddingContentHash,
+    runningStatus: runningStatus.present
+        ? runningStatus.value
+        : this.runningStatus,
+    completedStatus: completedStatus.present
+        ? completedStatus.value
+        : this.completedStatus,
     priority: priority ?? this.priority,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -5046,6 +5181,12 @@ class ToolRow extends DataClass implements Insertable<ToolRow> {
       embeddingContentHash: data.embeddingContentHash.present
           ? data.embeddingContentHash.value
           : this.embeddingContentHash,
+      runningStatus: data.runningStatus.present
+          ? data.runningStatus.value
+          : this.runningStatus,
+      completedStatus: data.completedStatus.present
+          ? data.completedStatus.value
+          : this.completedStatus,
       priority: data.priority.present ? data.priority.value : this.priority,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
@@ -5068,6 +5209,8 @@ class ToolRow extends DataClass implements Insertable<ToolRow> {
           ..write('actionType: $actionType, ')
           ..write('actionConfigJson: $actionConfigJson, ')
           ..write('embeddingContentHash: $embeddingContentHash, ')
+          ..write('runningStatus: $runningStatus, ')
+          ..write('completedStatus: $completedStatus, ')
           ..write('priority: $priority, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
@@ -5090,6 +5233,8 @@ class ToolRow extends DataClass implements Insertable<ToolRow> {
     actionType,
     actionConfigJson,
     embeddingContentHash,
+    runningStatus,
+    completedStatus,
     priority,
     createdAt,
     updatedAt,
@@ -5111,6 +5256,8 @@ class ToolRow extends DataClass implements Insertable<ToolRow> {
           other.actionType == this.actionType &&
           other.actionConfigJson == this.actionConfigJson &&
           other.embeddingContentHash == this.embeddingContentHash &&
+          other.runningStatus == this.runningStatus &&
+          other.completedStatus == this.completedStatus &&
           other.priority == this.priority &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
@@ -5130,6 +5277,8 @@ class ToolsCompanion extends UpdateCompanion<ToolRow> {
   final Value<String> actionType;
   final Value<String?> actionConfigJson;
   final Value<String?> embeddingContentHash;
+  final Value<String?> runningStatus;
+  final Value<String?> completedStatus;
   final Value<int> priority;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
@@ -5148,6 +5297,8 @@ class ToolsCompanion extends UpdateCompanion<ToolRow> {
     this.actionType = const Value.absent(),
     this.actionConfigJson = const Value.absent(),
     this.embeddingContentHash = const Value.absent(),
+    this.runningStatus = const Value.absent(),
+    this.completedStatus = const Value.absent(),
     this.priority = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -5167,6 +5318,8 @@ class ToolsCompanion extends UpdateCompanion<ToolRow> {
     this.actionType = const Value.absent(),
     this.actionConfigJson = const Value.absent(),
     this.embeddingContentHash = const Value.absent(),
+    this.runningStatus = const Value.absent(),
+    this.completedStatus = const Value.absent(),
     this.priority = const Value.absent(),
     required DateTime createdAt,
     required DateTime updatedAt,
@@ -5190,6 +5343,8 @@ class ToolsCompanion extends UpdateCompanion<ToolRow> {
     Expression<String>? actionType,
     Expression<String>? actionConfigJson,
     Expression<String>? embeddingContentHash,
+    Expression<String>? runningStatus,
+    Expression<String>? completedStatus,
     Expression<int>? priority,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
@@ -5211,6 +5366,8 @@ class ToolsCompanion extends UpdateCompanion<ToolRow> {
       if (actionConfigJson != null) 'action_config_json': actionConfigJson,
       if (embeddingContentHash != null)
         'embedding_content_hash': embeddingContentHash,
+      if (runningStatus != null) 'running_status': runningStatus,
+      if (completedStatus != null) 'completed_status': completedStatus,
       if (priority != null) 'priority': priority,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
@@ -5232,6 +5389,8 @@ class ToolsCompanion extends UpdateCompanion<ToolRow> {
     Value<String>? actionType,
     Value<String?>? actionConfigJson,
     Value<String?>? embeddingContentHash,
+    Value<String?>? runningStatus,
+    Value<String?>? completedStatus,
     Value<int>? priority,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
@@ -5251,6 +5410,8 @@ class ToolsCompanion extends UpdateCompanion<ToolRow> {
       actionType: actionType ?? this.actionType,
       actionConfigJson: actionConfigJson ?? this.actionConfigJson,
       embeddingContentHash: embeddingContentHash ?? this.embeddingContentHash,
+      runningStatus: runningStatus ?? this.runningStatus,
+      completedStatus: completedStatus ?? this.completedStatus,
       priority: priority ?? this.priority,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -5302,6 +5463,12 @@ class ToolsCompanion extends UpdateCompanion<ToolRow> {
         embeddingContentHash.value,
       );
     }
+    if (runningStatus.present) {
+      map['running_status'] = Variable<String>(runningStatus.value);
+    }
+    if (completedStatus.present) {
+      map['completed_status'] = Variable<String>(completedStatus.value);
+    }
     if (priority.present) {
       map['priority'] = Variable<int>(priority.value);
     }
@@ -5333,6 +5500,8 @@ class ToolsCompanion extends UpdateCompanion<ToolRow> {
           ..write('actionType: $actionType, ')
           ..write('actionConfigJson: $actionConfigJson, ')
           ..write('embeddingContentHash: $embeddingContentHash, ')
+          ..write('runningStatus: $runningStatus, ')
+          ..write('completedStatus: $completedStatus, ')
           ..write('priority: $priority, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
@@ -5611,6 +5780,7 @@ typedef $$ChatEntriesTableCreateCompanionBuilder =
       required String content,
       required DateTime createdAt,
       Value<String> attachmentsJson,
+      Value<String> segmentsJson,
       Value<int> rowid,
     });
 typedef $$ChatEntriesTableUpdateCompanionBuilder =
@@ -5621,6 +5791,7 @@ typedef $$ChatEntriesTableUpdateCompanionBuilder =
       Value<String> content,
       Value<DateTime> createdAt,
       Value<String> attachmentsJson,
+      Value<String> segmentsJson,
       Value<int> rowid,
     });
 
@@ -5660,6 +5831,11 @@ class $$ChatEntriesTableFilterComposer
 
   ColumnFilters<String> get attachmentsJson => $composableBuilder(
     column: $table.attachmentsJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get segmentsJson => $composableBuilder(
+    column: $table.segmentsJson,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -5702,6 +5878,11 @@ class $$ChatEntriesTableOrderingComposer
     column: $table.attachmentsJson,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get segmentsJson => $composableBuilder(
+    column: $table.segmentsJson,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$ChatEntriesTableAnnotationComposer
@@ -5730,6 +5911,11 @@ class $$ChatEntriesTableAnnotationComposer
 
   GeneratedColumn<String> get attachmentsJson => $composableBuilder(
     column: $table.attachmentsJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get segmentsJson => $composableBuilder(
+    column: $table.segmentsJson,
     builder: (column) => column,
   );
 }
@@ -5771,6 +5957,7 @@ class $$ChatEntriesTableTableManager
                 Value<String> content = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<String> attachmentsJson = const Value.absent(),
+                Value<String> segmentsJson = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ChatEntriesCompanion(
                 id: id,
@@ -5779,6 +5966,7 @@ class $$ChatEntriesTableTableManager
                 content: content,
                 createdAt: createdAt,
                 attachmentsJson: attachmentsJson,
+                segmentsJson: segmentsJson,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -5789,6 +5977,7 @@ class $$ChatEntriesTableTableManager
                 required String content,
                 required DateTime createdAt,
                 Value<String> attachmentsJson = const Value.absent(),
+                Value<String> segmentsJson = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ChatEntriesCompanion.insert(
                 id: id,
@@ -5797,6 +5986,7 @@ class $$ChatEntriesTableTableManager
                 content: content,
                 createdAt: createdAt,
                 attachmentsJson: attachmentsJson,
+                segmentsJson: segmentsJson,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -8828,6 +9018,8 @@ typedef $$ToolsTableCreateCompanionBuilder = ToolsCompanion Function({
   Value<String> actionType,
   Value<String?> actionConfigJson,
   Value<String?> embeddingContentHash,
+  Value<String?> runningStatus,
+  Value<String?> completedStatus,
   Value<int> priority,
   required DateTime createdAt,
   required DateTime updatedAt,
@@ -8847,6 +9039,8 @@ typedef $$ToolsTableUpdateCompanionBuilder = ToolsCompanion Function({
   Value<String> actionType,
   Value<String?> actionConfigJson,
   Value<String?> embeddingContentHash,
+  Value<String?> runningStatus,
+  Value<String?> completedStatus,
   Value<int> priority,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
@@ -8923,6 +9117,16 @@ class $$ToolsTableFilterComposer extends Composer<_$AppDatabase, $ToolsTable> {
 
   ColumnFilters<String> get embeddingContentHash => $composableBuilder(
     column: $table.embeddingContentHash,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get runningStatus => $composableBuilder(
+    column: $table.runningStatus,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get completedStatus => $composableBuilder(
+    column: $table.completedStatus,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -9016,6 +9220,16 @@ class $$ToolsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get runningStatus => $composableBuilder(
+    column: $table.runningStatus,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get completedStatus => $composableBuilder(
+    column: $table.completedStatus,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get priority => $composableBuilder(
     column: $table.priority,
     builder: (column) => ColumnOrderings(column),
@@ -9100,6 +9314,16 @@ class $$ToolsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get runningStatus => $composableBuilder(
+    column: $table.runningStatus,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get completedStatus => $composableBuilder(
+    column: $table.completedStatus,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<int> get priority =>
       $composableBuilder(column: $table.priority, builder: (column) => column);
 
@@ -9151,6 +9375,8 @@ class $$ToolsTableTableManager
                 Value<String> actionType = const Value.absent(),
                 Value<String?> actionConfigJson = const Value.absent(),
                 Value<String?> embeddingContentHash = const Value.absent(),
+                Value<String?> runningStatus = const Value.absent(),
+                Value<String?> completedStatus = const Value.absent(),
                 Value<int> priority = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
@@ -9169,6 +9395,8 @@ class $$ToolsTableTableManager
                 actionType: actionType,
                 actionConfigJson: actionConfigJson,
                 embeddingContentHash: embeddingContentHash,
+                runningStatus: runningStatus,
+                completedStatus: completedStatus,
                 priority: priority,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
@@ -9189,6 +9417,8 @@ class $$ToolsTableTableManager
                 Value<String> actionType = const Value.absent(),
                 Value<String?> actionConfigJson = const Value.absent(),
                 Value<String?> embeddingContentHash = const Value.absent(),
+                Value<String?> runningStatus = const Value.absent(),
+                Value<String?> completedStatus = const Value.absent(),
                 Value<int> priority = const Value.absent(),
                 required DateTime createdAt,
                 required DateTime updatedAt,
@@ -9207,6 +9437,8 @@ class $$ToolsTableTableManager
                 actionType: actionType,
                 actionConfigJson: actionConfigJson,
                 embeddingContentHash: embeddingContentHash,
+                runningStatus: runningStatus,
+                completedStatus: completedStatus,
                 priority: priority,
                 createdAt: createdAt,
                 updatedAt: updatedAt,

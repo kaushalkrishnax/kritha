@@ -1,3 +1,4 @@
+import '../canonical_tool_seed_data.dart';
 import '../device_tool_executor.dart';
 import '../tool_registry.dart';
 import 'clock_utility_tools.dart';
@@ -27,6 +28,7 @@ void registerBuiltInTools(ToolRegistry registry) {
     ...buildWorkspaceIntelligenceTools(),
   ]) {
     final name = tool.definition.name;
+    final meta = canonicalToolSeedMeta[name];
     final tier = _abstractToolOverrides.contains(name)
         ? ToolTier.abstractTool
         : (_deterministicToolOverrides.contains(name)
@@ -36,6 +38,12 @@ void registerBuiltInTools(ToolRegistry registry) {
     registry.register(
       tool.copyWith(
         tier: tier,
+        displayName: meta?.displayName ?? tool.displayName,
+        commonCommands: meta?.commonCommands ?? tool.commonCommands,
+        regexPattern: meta?.regexPattern ?? tool.regexPattern,
+        priority: meta?.priority ?? tool.priority,
+        runningStatus: meta?.runningStatus ?? tool.runningStatus,
+        completedStatus: meta?.completedStatus ?? tool.completedStatus,
         execute: (call) async {
           final nativeResult = await DeviceToolExecutor.executeNative(
             name,

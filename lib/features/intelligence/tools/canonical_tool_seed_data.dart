@@ -7,12 +7,16 @@ class CanonicalToolSeedMeta {
     required this.commonCommands,
     this.regexPattern,
     this.priority = 0,
+    this.runningStatus,
+    this.completedStatus,
   });
   final String displayName;
   final bool isAbstract;
   final List<String> commonCommands;
   final String? regexPattern;
   final int priority;
+  final String? runningStatus;
+  final String? completedStatus;
 }
 
 const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
@@ -22,6 +26,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'turn on the flashlight', r'switch off torch', r'toggle flashlight'],
     regexPattern: r'^(turn |switch )?(on|off) (the )?(flashlight|torch)$|^(flashlight|torch) (on|off)$|^toggle (the )?(flashlight|torch)$',
     priority: 100,
+    runningStatus: r'Toggling flashlight',
+    completedStatus: r'Toggled flashlight',
   ),
   r'toggle_wifi': CanonicalToolSeedMeta(
     displayName: r'Wi-Fi',
@@ -29,6 +35,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'turn on wifi', r'disable wi-fi', r'open wifi panel'],
     regexPattern: r'^(turn |switch )?(on|off) wi-?fi$',
     priority: 99,
+    runningStatus: r'Opening Wi-Fi settings',
+    completedStatus: r'Opened Wi-Fi settings',
   ),
   r'toggle_bluetooth': CanonicalToolSeedMeta(
     displayName: r'Bluetooth',
@@ -36,6 +44,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'turn on bluetooth', r'switch off bluetooth', r'open bluetooth settings'],
     regexPattern: r'^(turn |switch )?(on|off) bluetooth$',
     priority: 98,
+    runningStatus: r'Opening Bluetooth settings',
+    completedStatus: r'Opened Bluetooth settings',
   ),
   r'toggle_mobile_data': CanonicalToolSeedMeta(
     displayName: r'Mobile Data',
@@ -43,6 +53,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'turn on mobile data', r'turn off cellular data', r'disable mobile data'],
     regexPattern: r'^(turn |switch )?(on|off) (mobile |cellular )?data$',
     priority: 97,
+    runningStatus: r'Opening mobile data settings',
+    completedStatus: r'Opened mobile data settings',
   ),
   r'toggle_airplane_mode': CanonicalToolSeedMeta(
     displayName: r'Airplane Mode',
@@ -50,6 +62,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'turn on airplane mode', r'switch off flight mode'],
     regexPattern: r'^(turn |switch )?(on|off) (airplane|flight) mode$',
     priority: 96,
+    runningStatus: r'Opening airplane mode settings',
+    completedStatus: r'Opened airplane mode settings',
   ),
   r'toggle_dnd': CanonicalToolSeedMeta(
     displayName: r'Do Not Disturb',
@@ -57,6 +71,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'turn on do not disturb', r'disable dnd', r'toggle do not disturb'],
     regexPattern: r'^(turn |switch )?(on|off) (do not disturb|dnd)$',
     priority: 95,
+    runningStatus: r'Updating Do Not Disturb',
+    completedStatus: r'Updated Do Not Disturb',
   ),
   r'toggle_battery_saver': CanonicalToolSeedMeta(
     displayName: r'Battery Saver',
@@ -64,6 +80,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'turn on battery saver', r'disable power saver'],
     regexPattern: r'^(turn |switch )?(on|off) (battery|power) saver$',
     priority: 94,
+    runningStatus: r'Opening Battery Saver settings',
+    completedStatus: r'Opened Battery Saver settings',
   ),
   r'toggle_nfc': CanonicalToolSeedMeta(
     displayName: r'NFC',
@@ -71,6 +89,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'turn on nfc', r'switch off nfc'],
     regexPattern: r'^(turn |switch )?(on|off) nfc$',
     priority: 93,
+    runningStatus: r'Opening NFC settings',
+    completedStatus: r'Opened NFC settings',
   ),
   r'toggle_hotspot': CanonicalToolSeedMeta(
     displayName: r'Portable Hotspot',
@@ -78,6 +98,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'turn on hotspot', r'turn off portable hotspot'],
     regexPattern: r'^(turn |switch )?(on|off) (the )?(portable |wi-?fi )?hotspot$',
     priority: 92,
+    runningStatus: r'Opening hotspot settings',
+    completedStatus: r'Opened hotspot settings',
   ),
   r'toggle_location': CanonicalToolSeedMeta(
     displayName: r'Location / GPS',
@@ -85,6 +107,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'turn on location', r'disable gps', r'turn off location services'],
     regexPattern: r'^(turn |switch )?(on|off) (location|gps)$',
     priority: 91,
+    runningStatus: r'Opening location settings',
+    completedStatus: r'Opened location settings',
   ),
   r'toggle_auto_rotate': CanonicalToolSeedMeta(
     displayName: r'Auto-Rotate Screen',
@@ -92,6 +116,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'turn on auto rotate', r'disable auto-rotate'],
     regexPattern: r'^(turn |switch )?(on|off) auto-?rotate$',
     priority: 90,
+    runningStatus: r'Updating auto-rotate',
+    completedStatus: r'Updated auto-rotate',
   ),
   r'toggle_dark_mode': CanonicalToolSeedMeta(
     displayName: r'Dark Theme',
@@ -99,6 +125,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'turn on dark mode', r'switch off dark theme'],
     regexPattern: r'^(turn |switch )?(on|off) dark (mode|theme)$',
     priority: 89,
+    runningStatus: r'Opening display settings',
+    completedStatus: r'Opened display settings',
   ),
   r'set_volume': CanonicalToolSeedMeta(
     displayName: r'Set Audio Volume',
@@ -106,6 +134,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'set volume to 50%', r'set alarm volume to 80', r'increase media volume by 20%'],
     regexPattern: r'^(set |change )?(media |ring |alarm |notification )?volume to (\d+)%?$',
     priority: 88,
+    runningStatus: r'Adjusting audio volume',
+    completedStatus: r'Adjusted audio volume',
   ),
   r'mute_audio': CanonicalToolSeedMeta(
     displayName: r'Mute / Unmute Sound',
@@ -113,6 +143,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'mute the phone', r'unmute audio', r'put phone on vibrate'],
     regexPattern: r'^(mute|unmute)( the)?( phone| volume| audio)?$',
     priority: 87,
+    runningStatus: r'Updating audio mute state',
+    completedStatus: r'Updated audio mute state',
   ),
   r'set_brightness': CanonicalToolSeedMeta(
     displayName: r'Set Screen Brightness',
@@ -120,6 +152,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'set brightness to 70%', r'turn on auto brightness', r'set screen brightness to 20'],
     regexPattern: r'^(set |change )?(screen )?brightness to (\d+)%?$',
     priority: 86,
+    runningStatus: r'Adjusting screen brightness',
+    completedStatus: r'Adjusted screen brightness',
   ),
   r'set_screen_timeout': CanonicalToolSeedMeta(
     displayName: r'Set Screen Timeout',
@@ -127,6 +161,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'set screen timeout to 60 seconds', r'keep screen on for 5 minutes'],
     regexPattern: null,
     priority: 85,
+    runningStatus: r'Updating screen timeout',
+    completedStatus: r'Updated screen timeout',
   ),
   r'set_alarm': CanonicalToolSeedMeta(
     displayName: r'Set Alarm',
@@ -134,6 +170,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'set an alarm for 6:30 am', r'set alarm for 7 am labeled Gym'],
     regexPattern: r'^set (an )?alarm for (\d{1,2})(:(\d{2}))?\s?(am|pm)?$',
     priority: 84,
+    runningStatus: r'Setting alarm',
+    completedStatus: r'Set alarm',
   ),
   r'show_alarms': CanonicalToolSeedMeta(
     displayName: r'Show All Alarms',
@@ -141,6 +179,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'show my alarms', r'open alarms', r'list all alarms'],
     regexPattern: r'^(show|open|view|list) (my )?alarms$',
     priority: 83,
+    runningStatus: r'Opening alarms',
+    completedStatus: r'Opened alarms',
   ),
   r'set_timer': CanonicalToolSeedMeta(
     displayName: r'Start Countdown Timer',
@@ -148,6 +188,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'set a timer for 10 minutes', r'start a 30 second timer'],
     regexPattern: r'^set (a )?timer for (\d+) (second|seconds|minute|minutes|hour|hours)$',
     priority: 81,
+    runningStatus: r'Starting countdown timer',
+    completedStatus: r'Started countdown timer',
   ),
   r'control_stopwatch': CanonicalToolSeedMeta(
     displayName: r'Stopwatch Control',
@@ -155,6 +197,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'start stopwatch', r'stop the stopwatch', r'reset stopwatch'],
     regexPattern: r'^(start|stop|reset|open) (the )?stopwatch$',
     priority: 79,
+    runningStatus: r'Opening stopwatch',
+    completedStatus: r'Opened stopwatch',
   ),
   r'take_photo': CanonicalToolSeedMeta(
     displayName: r'Take Photo / Selfie',
@@ -162,6 +206,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'take a photo', r'take a selfie', r'take a picture in 3 seconds'],
     regexPattern: r'^take a (photo|picture|selfie)$',
     priority: 78,
+    runningStatus: r'Opening camera',
+    completedStatus: r'Opened camera',
   ),
   r'take_screenshot': CanonicalToolSeedMeta(
     displayName: r'Take Screenshot',
@@ -169,6 +215,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'take a screenshot', r'capture screen'],
     regexPattern: r'^take a screenshot$',
     priority: 77,
+    runningStatus: r'Capturing screenshot',
+    completedStatus: r'Screenshot action finished',
   ),
   r'lock_screen': CanonicalToolSeedMeta(
     displayName: r'Lock Device Screen',
@@ -176,6 +224,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'lock the screen', r'lock my phone'],
     regexPattern: r'^lock (the )?(screen|phone|device)$',
     priority: 76,
+    runningStatus: r'Locking screen',
+    completedStatus: r'Screen lock action finished',
   ),
   r'power_menu_action': CanonicalToolSeedMeta(
     displayName: r'Power Off / Restart Menu',
@@ -183,6 +233,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'power off the phone', r'restart my device', r'open power menu'],
     regexPattern: r'^(power off|shut down|restart|reboot) (the )?(phone|device)$',
     priority: 75,
+    runningStatus: r'Opening power menu',
+    completedStatus: r'Power menu action finished',
   ),
   r'get_battery_status': CanonicalToolSeedMeta(
     displayName: r'Check Battery Status',
@@ -190,6 +242,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'what is my battery level', r'check battery status', r'how much battery is left'],
     regexPattern: r'^(what is my |check )?battery( level| percentage| status)?\??$',
     priority: 74,
+    runningStatus: r'Checking battery status',
+    completedStatus: r'Checked battery status',
   ),
   r'get_storage_status': CanonicalToolSeedMeta(
     displayName: r'Check Storage & Disk Space',
@@ -197,6 +251,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'check storage', r'how much free space is left'],
     regexPattern: r'^(check |how much )?(storage|free space)( left)?\??$',
     priority: 73,
+    runningStatus: r'Checking storage status',
+    completedStatus: r'Checked storage status',
   ),
   r'launch_app': CanonicalToolSeedMeta(
     displayName: r'Open Installed App',
@@ -204,6 +260,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'open YouTube', r'launch Spotify', r'start WhatsApp'],
     regexPattern: r'^(open|launch|start) ([a-zA-Z0-9 ._-]+)$',
     priority: 71,
+    runningStatus: r'Launching app',
+    completedStatus: r'Launched app',
   ),
   r'open_url': CanonicalToolSeedMeta(
     displayName: r'Open Website URL',
@@ -211,6 +269,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'open https://github.com', r'visit wikipedia.org'],
     regexPattern: r'^open (https?://\S+|www\.\S+)$',
     priority: 70,
+    runningStatus: r'Opening the URL',
+    completedStatus: r'Opened the URL',
   ),
   r'control_media_playback': CanonicalToolSeedMeta(
     displayName: r'Media Playback Transport',
@@ -218,6 +278,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'pause', r'resume music', r'next song', r'previous track'],
     regexPattern: r'^(play|pause|resume|stop|next( song| track)?|previous( song| track)?)$',
     priority: 69,
+    runningStatus: r'Controlling media playback',
+    completedStatus: r'Controlled media playback',
   ),
   r'google_play_store': CanonicalToolSeedMeta(
     displayName: r'Google Play Store App Discovery',
@@ -225,6 +287,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'search Play Store for Termux', r'open VLC on Google Play'],
     regexPattern: null,
     priority: 37,
+    runningStatus: r'Opening Google Play Store',
+    completedStatus: r'Opened Google Play Store',
   ),
   r'dismiss_or_delete_alarm': CanonicalToolSeedMeta(
     displayName: r'Dismiss / Snooze / Delete Alarm',
@@ -232,6 +296,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'dismiss my next alarm', r'snooze alarm', r'cancel the 7 am alarm'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Updating alarm',
+    completedStatus: r'Updated alarm',
   ),
   r'manage_timer': CanonicalToolSeedMeta(
     displayName: r'Show / Pause / Resume / Cancel Timer',
@@ -239,6 +305,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'pause my timer', r'show active timers', r'cancel the pasta timer'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Managing timer',
+    completedStatus: r'Managed timer',
   ),
   r'open_settings_page': CanonicalToolSeedMeta(
     displayName: r'Open Android Settings Page',
@@ -246,6 +314,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'open accessibility settings', r'go to developer options', r'open app settings'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Opening settings page',
+    completedStatus: r'Opened settings page',
   ),
   r'read_notifications': CanonicalToolSeedMeta(
     displayName: r'Read Recent Notifications',
@@ -253,6 +323,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'read my notifications', r'check WhatsApp notifications', r'any new alerts'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Reading notifications',
+    completedStatus: r'Read notifications',
   ),
   r'reply_notification': CanonicalToolSeedMeta(
     displayName: r'Reply to Notification',
@@ -260,6 +332,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r"reply to that message saying I'll call in 5 minutes"],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Replying to notification',
+    completedStatus: r'Replied to notification',
   ),
   r'screen_ui_automation': CanonicalToolSeedMeta(
     displayName: r'Screen UI Automation',
@@ -267,6 +341,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'book an Uber to the airport on screen', r'click the confirm button'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Running screen automation',
+    completedStatus: r'Finished screen automation',
   ),
   r'make_phone_call': CanonicalToolSeedMeta(
     displayName: r'Make Phone Call',
@@ -274,6 +350,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'call Mom', r'dial +91 9876543210 on speaker'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Placing phone call',
+    completedStatus: r'Placed phone call',
   ),
   r'get_call_logs': CanonicalToolSeedMeta(
     displayName: r'Check Call History',
@@ -281,6 +359,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'check my missed calls', r'show recent call logs'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Reading call logs',
+    completedStatus: r'Read call logs',
   ),
   r'send_sms': CanonicalToolSeedMeta(
     displayName: r'Send SMS / RCS Text',
@@ -288,6 +368,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'text Rahul that I am outside', r'send an SMS to 9876543210'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Sending SMS',
+    completedStatus: r'Sent SMS',
   ),
   r'send_whatsapp_message': CanonicalToolSeedMeta(
     displayName: r'Send WhatsApp Message',
@@ -295,6 +377,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'send a WhatsApp message to Ankit saying I reached'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Sending WhatsApp message',
+    completedStatus: r'Sent WhatsApp message',
   ),
   r'make_whatsapp_call': CanonicalToolSeedMeta(
     displayName: r'WhatsApp Audio / Video Call',
@@ -302,6 +386,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'make a WhatsApp video call to Dad', r'call Priya on WhatsApp'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Starting WhatsApp call',
+    completedStatus: r'Started WhatsApp call',
   ),
   r'oem_samsung_notes': CanonicalToolSeedMeta(
     displayName: r'Samsung Notes',
@@ -309,6 +395,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'save a note in Samsung Notes', r'search my Samsung Notes for groceries'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Accessing Samsung Notes',
+    completedStatus: r'Accessed Samsung Notes',
   ),
   r'oem_samsung_calendar': CanonicalToolSeedMeta(
     displayName: r'Samsung Calendar',
@@ -316,6 +404,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'add dentist appointment to Samsung Calendar'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Accessing Samsung Calendar',
+    completedStatus: r'Accessed Samsung Calendar',
   ),
   r'oem_samsung_reminder': CanonicalToolSeedMeta(
     displayName: r'Samsung Reminder',
@@ -323,6 +413,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'remind me in Samsung Reminder to pay electricity bill'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Accessing Samsung Reminder',
+    completedStatus: r'Accessed Samsung Reminder',
   ),
   r'oem_samsung_clock': CanonicalToolSeedMeta(
     displayName: r'Samsung Clock',
@@ -330,6 +422,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'set an alarm in Samsung Clock for 6 am'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Accessing Samsung Clock',
+    completedStatus: r'Accessed Samsung Clock',
   ),
   r'oem_samsung_gallery': CanonicalToolSeedMeta(
     displayName: r'Samsung Gallery',
@@ -337,6 +431,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'find passport photos in Samsung Gallery'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Searching Samsung Gallery',
+    completedStatus: r'Searched Samsung Gallery',
   ),
   r'oem_oneplus_notes': CanonicalToolSeedMeta(
     displayName: r'OnePlus Notes',
@@ -344,6 +440,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'create a note in OnePlus Notes'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Accessing OnePlus Notes',
+    completedStatus: r'Accessed OnePlus Notes',
   ),
   r'oem_oppo_notes_calendar': CanonicalToolSeedMeta(
     displayName: r'OPPO Notes, Calendar & Mind Space',
@@ -351,6 +449,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'save this to OPPO Mind Space', r'create an OPPO Note'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Accessing OPPO Notes & Calendar',
+    completedStatus: r'Accessed OPPO Notes & Calendar',
   ),
   r'oem_xiaomi_notes_calendar': CanonicalToolSeedMeta(
     displayName: r'Xiaomi Notes & Calendar',
@@ -358,6 +458,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'save a note in Xiaomi Notes'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Accessing Xiaomi Notes & Calendar',
+    completedStatus: r'Accessed Xiaomi Notes & Calendar',
   ),
   r'oem_honor_notes_calendar': CanonicalToolSeedMeta(
     displayName: r'HONOR Notes & Calendar',
@@ -365,6 +467,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'add event to HONOR Calendar'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Accessing HONOR Notes & Calendar',
+    completedStatus: r'Accessed HONOR Notes & Calendar',
   ),
   r'oem_lenovo_tecno_connectors': CanonicalToolSeedMeta(
     displayName: r'Lenovo Notes & TECNO Calendar',
@@ -372,6 +476,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'save a note in Lenovo Notes', r'add event to TECNO Calendar'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Accessing device notes & calendar',
+    completedStatus: r'Accessed device notes & calendar',
   ),
   r'gmail_search_read': CanonicalToolSeedMeta(
     displayName: r'Gmail Search & Read',
@@ -379,6 +485,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'find emails from Amazon about my order', r'summarize unread emails in Gmail'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Searching Gmail',
+    completedStatus: r'Searched Gmail',
   ),
   r'gmail_draft_send': CanonicalToolSeedMeta(
     displayName: r'Gmail Draft & Send',
@@ -386,6 +494,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'draft an email to HR asking for leave tomorrow'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Preparing Gmail message',
+    completedStatus: r'Prepared Gmail message',
   ),
   r'google_drive_search': CanonicalToolSeedMeta(
     displayName: r'Google Drive Search & Summarize',
@@ -393,6 +503,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'find my resume PDF on Google Drive', r'search Drive for Q4 budget'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Searching Google Drive',
+    completedStatus: r'Searched Google Drive',
   ),
   r'google_docs_manage': CanonicalToolSeedMeta(
     displayName: r'Google Docs Read, Create & Export',
@@ -400,6 +512,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'create a Google Doc titled Project Proposal', r'append notes to my doc'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Updating Google Docs',
+    completedStatus: r'Updated Google Docs',
   ),
   r'google_sheets_manage': CanonicalToolSeedMeta(
     displayName: r'Google Sheets Query & Export',
@@ -407,6 +521,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'create a Google Sheet for monthly expenses', r'read A1:D20 from sheet'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Updating Google Sheets',
+    completedStatus: r'Updated Google Sheets',
   ),
   r'google_slides_manage': CanonicalToolSeedMeta(
     displayName: r'Google Slides Summarize & Export',
@@ -414,6 +530,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'summarize this Google Slides presentation', r'create a pitch deck'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Updating Google Slides',
+    completedStatus: r'Updated Google Slides',
   ),
   r'calendar_manage_events': CanonicalToolSeedMeta(
     displayName: r'Calendar Events (Create / Read / Update)',
@@ -421,6 +539,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'schedule a meeting tomorrow at 3 pm', r'what is on my calendar today'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Managing calendar events',
+    completedStatus: r'Managed calendar events',
   ),
   r'notes_keep_manage': CanonicalToolSeedMeta(
     displayName: r'Notes & Checklists (Google Keep / Local)',
@@ -428,6 +548,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'add milk and eggs to my shopping list', r'take a note about API keys'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Managing notes',
+    completedStatus: r'Managed notes',
   ),
   r'tasks_manage': CanonicalToolSeedMeta(
     displayName: r'Tasks & To-Dos (Google Tasks)',
@@ -435,6 +557,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'remind me to submit the assignment on Friday', r'show my tasks'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Managing tasks',
+    completedStatus: r'Managed tasks',
   ),
   r'google_chat_meet': CanonicalToolSeedMeta(
     displayName: r'Google Chat & Meet',
@@ -442,6 +566,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'create a Google Meet link', r'search Google Chat for deployment'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Accessing Google Chat & Meet',
+    completedStatus: r'Accessed Google Chat & Meet',
   ),
   r'play_music_media': CanonicalToolSeedMeta(
     displayName: r'Play Music & Audio (YouTube Music / Media)',
@@ -449,6 +575,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'play Tuyo on YouTube Music', r'play lo-fi beats playlist'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Playing music media',
+    completedStatus: r'Played music media',
   ),
   r'google_home_control': CanonicalToolSeedMeta(
     displayName: r'Smart Home Control (Google Home)',
@@ -456,6 +584,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'turn off the living room lights', r'run Goodnight routine'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Controlling smart home',
+    completedStatus: r'Controlled smart home',
   ),
   r'google_photos_search': CanonicalToolSeedMeta(
     displayName: r'Search Photos & Memories',
@@ -463,6 +593,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'show my photos from Goa in 2025', r'find pictures of my dog'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Searching Google Photos',
+    completedStatus: r'Searched Google Photos',
   ),
   r'google_workspace_admin_analytics': CanonicalToolSeedMeta(
     displayName: r'Classroom, Ads, Analytics, Business Profile & NotebookLM',
@@ -470,6 +602,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'check my Google Classroom assignments', r'add source to NotebookLM'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Querying Google Workspace',
+    completedStatus: r'Queried Google Workspace',
   ),
   r'web_search': CanonicalToolSeedMeta(
     displayName: r'Real-Time Web Search',
@@ -477,6 +611,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'search the web for latest Flutter release', r'what is the weather in Ranchi today'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Searching the web',
+    completedStatus: r'Searched the web',
   ),
   r'maps_search_places': CanonicalToolSeedMeta(
     displayName: r'Maps Place & Local Search',
@@ -484,6 +620,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'find petrol pumps near me', r'check opening hours for Ranchi Railway Station'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Searching places on Maps',
+    completedStatus: r'Searched places on Maps',
   ),
   r'maps_navigation_directions': CanonicalToolSeedMeta(
     displayName: r'Maps Navigation & Directions',
@@ -491,6 +629,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'navigate to Birsa Munda Airport', r'get walking directions to Main Road'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Getting directions',
+    completedStatus: r'Got directions',
   ),
   r'youtube_search_summarize': CanonicalToolSeedMeta(
     displayName: r'YouTube Search & Video Summary',
@@ -498,6 +638,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'search YouTube for OpenCore Hackintosh guide', r'summarize this YouTube video'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Searching YouTube',
+    completedStatus: r'Searched YouTube',
   ),
   r'travel_flights_search': CanonicalToolSeedMeta(
     displayName: r'Flights Search',
@@ -505,6 +647,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'find nonstop flights from IXR to DEL on 2026-12-15'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Searching flights',
+    completedStatus: r'Searched flights',
   ),
   r'travel_hotels_search': CanonicalToolSeedMeta(
     displayName: r'Hotels & Stays Search',
@@ -512,6 +656,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'search hotels in Bengaluru from 2026-12-20 to 2026-12-23'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Searching hotels',
+    completedStatus: r'Searched hotels',
   ),
   r'code_execution_sandbox': CanonicalToolSeedMeta(
     displayName: r'Code Execution Sandbox',
@@ -519,6 +665,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'run a Python script to compute compound interest'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Running code in sandbox',
+    completedStatus: r'Ran code in sandbox',
   ),
   r'url_context_reader': CanonicalToolSeedMeta(
     displayName: r'Webpage / URL Reader',
@@ -526,6 +674,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'read this article https://example.com/post'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Reading webpage',
+    completedStatus: r'Read webpage',
   ),
   r'local_file_rag_search': CanonicalToolSeedMeta(
     displayName: r'Local Document & File Search (RAG)',
@@ -533,6 +683,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'find what my uploaded PDF says about termination clauses'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Searching local documents',
+    completedStatus: r'Searched local documents',
   ),
   r'canvas_artifact_editor': CanonicalToolSeedMeta(
     displayName: r'Canvas / Artifact Workspace',
@@ -540,6 +692,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'open a Canvas to draft the architecture spec'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Updating Canvas artifact',
+    completedStatus: r'Updated Canvas artifact',
   ),
   r'generate_image': CanonicalToolSeedMeta(
     displayName: r'Image Generation',
@@ -547,6 +701,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'generate a minimal dark app icon for Kritha'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Generating image',
+    completedStatus: r'Generated image',
   ),
   r'generate_video': CanonicalToolSeedMeta(
     displayName: r'Video Generation',
@@ -554,6 +710,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'generate a 5 second video of rain on a window'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Generating video',
+    completedStatus: r'Generated video',
   ),
   r'deep_research': CanonicalToolSeedMeta(
     displayName: r'Deep Research Report',
@@ -561,6 +719,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'do deep research on on-device quantization benchmarks for LiteRT'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Running deep research',
+    completedStatus: r'Completed deep research',
   ),
   r'scheduled_actions': CanonicalToolSeedMeta(
     displayName: r'Scheduled Recurring Actions',
@@ -568,6 +728,8 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'every morning at 8 am summarize my unread notifications and weather'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Managing scheduled action',
+    completedStatus: r'Managed scheduled action',
   ),
   r'memory_store_recall': CanonicalToolSeedMeta(
     displayName: r'User Memory (Save / Recall / Forget)',
@@ -575,5 +737,7 @@ const Map<String, CanonicalToolSeedMeta> canonicalToolSeedMeta = {
     commonCommands: [r'remember that I prefer local-first SQLite architectures', r'what do you remember about my laptop'],
     regexPattern: null,
     priority: 0,
+    runningStatus: r'Accessing memory',
+    completedStatus: r'Accessed memory',
   ),
 };

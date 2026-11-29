@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import '../../models/tool_models.dart';
+import '../device_tool_executor.dart';
 import '../tool_registry.dart';
 
 // Registers deterministic time, alarm, timer, stopwatch, and quick utility tools.
@@ -49,7 +50,7 @@ List<RegisteredTool> buildClockUtilityTools() => [
         },
       ),
     ],
-    execute: (call) => {'status': 'ok', 'action': 'set_alarm', ...call.arguments},
+    execute: (_) => unimplementedToolResult('set_alarm'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -64,7 +65,7 @@ List<RegisteredTool> buildClockUtilityTools() => [
         pattern: RegExp(r'^(?:show|list)\s+(?:my\s+)?alarms$', caseSensitive: false),
       ),
     ],
-    execute: (_) => {'status': 'ok', 'action': 'show_alarms'},
+    execute: (_) => unimplementedToolResult('show_alarms'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -111,11 +112,7 @@ List<RegisteredTool> buildClockUtilityTools() => [
         },
       ),
     ],
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'dismiss_or_delete_alarm',
-      ...call.arguments,
-    },
+    execute: (_) => unimplementedToolResult('dismiss_or_delete_alarm'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -157,7 +154,7 @@ List<RegisteredTool> buildClockUtilityTools() => [
         },
       ),
     ],
-    execute: (call) => {'status': 'ok', 'action': 'set_timer', ...call.arguments},
+    execute: (_) => unimplementedToolResult('set_timer'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -189,7 +186,7 @@ List<RegisteredTool> buildClockUtilityTools() => [
         },
       ),
     ],
-    execute: (call) => {'status': 'ok', 'action': 'manage_timer', ...call.arguments},
+    execute: (_) => unimplementedToolResult('manage_timer'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -221,11 +218,7 @@ List<RegisteredTool> buildClockUtilityTools() => [
         },
       ),
     ],
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'control_stopwatch',
-      ...call.arguments,
-    },
+    execute: (_) => unimplementedToolResult('control_stopwatch'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -234,6 +227,8 @@ List<RegisteredTool> buildClockUtilityTools() => [
       parameters: {'type': 'object', 'properties': {}},
     ),
     tier: ToolTier.deterministic,
+    runningStatus: 'Checking current time',
+    completedStatus: 'Checked current time',
     patterns: [
       DeterministicToolPattern(
         pattern: RegExp(
@@ -258,6 +253,8 @@ List<RegisteredTool> buildClockUtilityTools() => [
       parameters: {'type': 'object', 'properties': {}},
     ),
     tier: ToolTier.deterministic,
+    runningStatus: 'Checking current date',
+    completedStatus: 'Checked current date',
     patterns: [
       DeterministicToolPattern(
         pattern: RegExp(
@@ -282,6 +279,8 @@ List<RegisteredTool> buildClockUtilityTools() => [
       parameters: {'type': 'object', 'properties': {}},
     ),
     tier: ToolTier.deterministic,
+    runningStatus: 'Flipping a coin',
+    completedStatus: 'Flipped a coin',
     patterns: [
       DeterministicToolPattern(
         pattern: RegExp(r'^flip\s+a?\s*coin$', caseSensitive: false),
@@ -303,6 +302,8 @@ List<RegisteredTool> buildClockUtilityTools() => [
       },
     ),
     tier: ToolTier.deterministic,
+    runningStatus: 'Generating random number',
+    completedStatus: 'Generated random number',
     patterns: [
       DeterministicToolPattern(
         pattern: RegExp(

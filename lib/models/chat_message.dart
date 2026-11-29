@@ -1,5 +1,6 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import 'chat_activity.dart';
 import 'chat_attachment.dart';
 
 part 'chat_message.freezed.dart';
@@ -16,6 +17,7 @@ abstract class ChatMessage with _$ChatMessage {
     required String text,
     required DateTime createdAt,
     @Default(<ChatAttachment>[]) List<ChatAttachment> attachments,
+    @Default(<ChatSegment>[]) List<ChatSegment> segments,
   }) = _ChatMessage;
 
   factory ChatMessage.fromJson(Map<String, dynamic> json) =>

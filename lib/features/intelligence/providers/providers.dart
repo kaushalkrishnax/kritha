@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
 import '../../../core/providers.dart';
+import '../../../data/app_database.dart';
 import '../../models/model_record_store.dart';
 import '../intelligence_engine.dart';
 import '../tools/catalog/builtin_tools.dart';
@@ -95,11 +96,11 @@ final toolEmbeddingServiceProvider = Provider<ToolEmbeddingService>((ref) {
   final embedder = EmbeddingGemmaTextEmbedder(
     resolveModelPath: () async {
       final docs = await ref.read(documentsPathProvider);
-      final sanitized = embeddingGemmaModelId.replaceAll(
-        RegExp(r'[^a-zA-Z0-9._-]'),
-        '_',
-      );
-      return '$docs/models/$sanitized/default/$embeddingGemmaFileName';
+      return resolveEmbeddingGemmaPaths(docs).modelPath;
+    },
+    resolveTokenizerPath: () async {
+      final docs = await ref.read(documentsPathProvider);
+      return resolveEmbeddingGemmaPaths(docs).tokenizerPath;
     },
   );
   return ToolEmbeddingService(
@@ -159,7 +160,30 @@ final toolExecutionPipelineProvider = Provider<ToolExecutionPipeline>((ref) {
     resolveUseEmbeddingBeforeRegex: db.useEmbeddingBeforeRegex,
     onToolInvoked: () =>
         ref.read(toolEmbeddingTipVisibleProvider.notifier).notifyToolInvoked(),
+    onToolUsed: (toolId) async {
+      await db.recordToolUsage(toolId);
+      ref.invalidate(recentlyUsedToolIdsProvider);
+    },
   );
+});
+
+final recentlyUsedToolIdsProvider = FutureProvider<List<String>>((ref) async {
+  return ref.watch(databaseProvider).recentlyUsedToolIds();
+});
+
+final allToolRowsProvider = FutureProvider<List<ToolRow>>((ref) async {
+  final db = ref.watch(databaseProvider);
+  final registry = ref.watch(toolRegistryProvider);
+  await seedBuiltInToolsIfNeeded(db, registry);
+  return db.allTools();
+});
+
+final abstractToolsProvider = Provider<List<ToolRow>>((ref) {
+  final rows = ref.watch(allToolRowsProvider).value ?? const <ToolRow>[];
+  return [
+    for (final row in rows)
+      if (row.enabled && row.isAbstract && !row.isInternal) row,
+  ];
 });
 
 /// Intelligence layer that resolves models by internal UUID and delegates to

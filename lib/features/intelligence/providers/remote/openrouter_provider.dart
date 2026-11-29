@@ -93,6 +93,7 @@ class OpenRouterProvider with ToolCallingAdapter implements InferenceProvider {
       final reasoning = msg?.reasoning;
       return AiResponse(
         text: response.content ?? '',
+        thinking: reasoning ?? '',
         modelId: model.id,
         latency: stopwatch.elapsed,
         toolCalls: _callsFromSdk(msg?.toolCalls),
@@ -115,67 +116,44 @@ class OpenRouterProvider with ToolCallingAdapter implements InferenceProvider {
     _ensureNotDisposed();
     await initialize();
     final credential = config.apiKey?.trim() ?? '';
-    final client = _createClient(credential);
+    final client = clientFactory();
     final stopwatch = Stopwatch()..start();
     final buffer = StringBuffer();
-    final reasoningBuffer = StringBuffer();
-    final pendingCalls = <int, _PendingOpenRouterToolCall>{};
+    final accumulator = OpenAiToolCallAccumulator();
     try {
-      await for (final chunk in client.streamChatCompletion(
-        _buildRequest(request, model, stream: true),
+      await for (final event in streamJsonWithToolFallback(
+        client,
+        remoteUri(_baseUrl(), '/chat/completions'),
+        headers: remoteAuthHeaders(credential, stream: true),
+        body: _buildRequest(request, model, stream: true).toJson(),
       )) {
-        if (chunk.choices.isEmpty) continue;
-        final delta = chunk.choices.first.delta;
-        if (delta == null) continue;
-        final rawCalls = delta.toolCalls;
-        if (rawCalls != null) {
-          for (var i = 0; i < rawCalls.length; i++) {
-            final tc = rawCalls[i];
-            final entry = pendingCalls.putIfAbsent(
-              i,
-              _PendingOpenRouterToolCall.new,
-            );
-            if (tc.id.isNotEmpty) entry.id = tc.id;
-            if (tc.function.name.isNotEmpty) entry.name ??= tc.function.name;
-            if (tc.function.arguments.isNotEmpty) {
-              entry.arguments.write(tc.function.arguments);
-            }
-          }
+        final choices = event['choices'];
+        if (choices is! List || choices.isEmpty) continue;
+        final delta = choices.first['delta'];
+        if (delta is! Map) continue;
+        final hadReasoning = accumulator.addDelta(delta);
+        final text = delta['content'];
+        final hasText = text is String && text.isNotEmpty;
+        if (hasText) {
+          buffer.write(text);
         }
-        final text = delta.content;
-        if (text == null || text.isEmpty) continue;
-        buffer.write(text);
+        if (!hasText && !hadReasoning) continue;
         yield AiResponse(
           text: buffer.toString(),
+          thinking: accumulator.reasoningText,
           modelId: model.id,
           latency: stopwatch.elapsed,
         );
       }
-      if (pendingCalls.isNotEmpty) {
-        final keys = pendingCalls.keys.toList()..sort();
-        final calls = [
-          for (final key in keys)
-            if (pendingCalls[key]!.name != null &&
-                pendingCalls[key]!.name!.isNotEmpty)
-              ToolCall(
-                id: pendingCalls[key]!.id,
-                name: pendingCalls[key]!.name!,
-                arguments: decodeToolArguments(
-                  pendingCalls[key]!.arguments.toString(),
-                ),
-              ),
-        ];
-        if (calls.isNotEmpty) {
-          yield AiResponse(
-            text: buffer.toString(),
-            modelId: model.id,
-            latency: stopwatch.elapsed,
-            toolCalls: calls,
-            providerMetadata: reasoningBuffer.isNotEmpty
-                ? {'reasoning': reasoningBuffer.toString()}
-                : const {},
-          );
-        }
+      if (accumulator.hasToolCalls) {
+        yield AiResponse(
+          text: buffer.toString(),
+          thinking: accumulator.reasoningText,
+          modelId: model.id,
+          latency: stopwatch.elapsed,
+          toolCalls: accumulator.build(),
+          providerMetadata: accumulator.reasoningMetadata,
+        );
       }
     } on Object catch (error, stackTrace) {
       Error.throwWithStackTrace(_mapError(error), stackTrace);
@@ -518,10 +496,4 @@ class OpenRouterProvider with ToolCallingAdapter implements InferenceProvider {
       );
     }
   }
-}
-
-class _PendingOpenRouterToolCall {
-  String? id;
-  String? name;
-  final StringBuffer arguments = StringBuffer();
 }

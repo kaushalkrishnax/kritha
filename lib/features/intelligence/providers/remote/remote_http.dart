@@ -412,19 +412,42 @@ class OpenAiToolCallAccumulator {
 
   bool get hasToolCalls => _pending.isNotEmpty;
 
+  String get reasoningText => _reasoningContent.isNotEmpty
+      ? _reasoningContent.toString()
+      : _reasoning.toString();
+
   Map<String, dynamic> get reasoningMetadata => {
     if (_reasoningContent.isNotEmpty)
       'reasoning_content': _reasoningContent.toString(),
     if (_reasoning.isNotEmpty) 'reasoning': _reasoning.toString(),
   };
 
-  void addDelta(Map<dynamic, dynamic> delta) {
+  bool addDelta(Map<dynamic, dynamic> delta) {
+    var addedReasoning = false;
     final rc = delta['reasoning_content'];
-    if (rc is String && rc.isNotEmpty) _reasoningContent.write(rc);
+    if (rc is String && rc.isNotEmpty) {
+      _reasoningContent.write(rc);
+      addedReasoning = true;
+    }
     final r = delta['reasoning'];
-    if (r is String && r.isNotEmpty) _reasoning.write(r);
+    if (r is String && r.isNotEmpty) {
+      _reasoning.write(r);
+      addedReasoning = true;
+    }
+    final details = delta['reasoning_details'];
+    if (details is List) {
+      for (final item in details) {
+        if (item is Map) {
+          final text = item['text'] ?? item['summary'];
+          if (text is String && text.isNotEmpty) {
+            _reasoning.write(text);
+            addedReasoning = true;
+          }
+        }
+      }
+    }
     final rawCalls = delta['tool_calls'];
-    if (rawCalls is! List) return;
+    if (rawCalls is! List) return addedReasoning;
     for (final item in rawCalls) {
       if (item is! Map) continue;
       final index = item['index'] is num ? (item['index'] as num).toInt() : 0;
@@ -439,6 +462,7 @@ class OpenAiToolCallAccumulator {
         if (args is String && args.isNotEmpty) entry.arguments.write(args);
       }
     }
+    return addedReasoning;
   }
 
   List<ToolCall> build() {

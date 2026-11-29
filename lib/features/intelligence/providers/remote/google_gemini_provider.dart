@@ -111,8 +111,10 @@ class GoogleGeminiProvider
       stopwatch.stop();
       final calls = _callsFromResponse(response);
       final trailingSigs = _trailingSignaturesFromResponse(response);
+      final thoughtText = _thoughtTextFromResponse(response);
       return AiResponse(
-        text: response.text ?? '',
+        text: _nonThoughtTextFromResponse(response),
+        thinking: thoughtText,
         modelId: model.id,
         latency: stopwatch.elapsed,
         toolCalls: calls,
@@ -138,6 +140,7 @@ class GoogleGeminiProvider
     final client = _createClient(key);
     final stopwatch = Stopwatch()..start();
     final buffer = StringBuffer();
+    final thoughtBuffer = StringBuffer();
     final collectedCalls = <ToolCall>[];
     final trailingSignatures = <Map<String, String>>[];
     try {
@@ -150,11 +153,14 @@ class GoogleGeminiProvider
           collectedCalls.addAll(chunkCalls);
         }
         trailingSignatures.addAll(_trailingSignaturesFromResponse(event));
+        final chunkThought = _thoughtTextFromResponse(event);
         final chunkText = _nonThoughtTextFromResponse(event);
-        if (chunkText.isEmpty) continue;
-        buffer.write(chunkText);
+        if (chunkThought.isEmpty && chunkText.isEmpty) continue;
+        if (chunkThought.isNotEmpty) thoughtBuffer.write(chunkThought);
+        if (chunkText.isNotEmpty) buffer.write(chunkText);
         yield AiResponse(
           text: buffer.toString(),
+          thinking: thoughtBuffer.toString(),
           modelId: model.id,
           latency: stopwatch.elapsed,
         );
@@ -162,6 +168,7 @@ class GoogleGeminiProvider
       if (collectedCalls.isNotEmpty || trailingSignatures.isNotEmpty) {
         yield AiResponse(
           text: buffer.toString(),
+          thinking: thoughtBuffer.toString(),
           modelId: model.id,
           latency: stopwatch.elapsed,
           toolCalls: collectedCalls,
@@ -618,6 +625,20 @@ class GoogleGeminiProvider
     final buffer = StringBuffer();
     for (final part in parts) {
       if (part is gai.TextPart && part.thought != true && part.text.isNotEmpty) {
+        buffer.write(part.text);
+      }
+    }
+    return buffer.toString();
+  }
+
+  String _thoughtTextFromResponse(gai.GenerateContentResponse response) {
+    final candidates = response.candidates;
+    if (candidates == null || candidates.isEmpty) return '';
+    final parts = candidates.first.content?.parts;
+    if (parts == null || parts.isEmpty) return '';
+    final buffer = StringBuffer();
+    for (final part in parts) {
+      if (part is gai.TextPart && part.thought == true && part.text.isNotEmpty) {
         buffer.write(part.text);
       }
     }

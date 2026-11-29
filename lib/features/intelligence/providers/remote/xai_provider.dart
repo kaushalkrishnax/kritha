@@ -80,13 +80,19 @@ class XaiProvider
         body: _body(request, model),
       );
       stopwatch.stop();
+      final providerMeta = openAiProviderMetadata(decoded);
+      final thinking =
+          (providerMeta['reasoning_content'] as String?) ??
+          (providerMeta['reasoning'] as String?) ??
+          '';
       return AiResponse(
         text: _textFromCompletion(decoded),
+        thinking: thinking,
         modelId: model.id,
         latency: stopwatch.elapsed,
         toolCalls: parseToolCalls(decoded),
         metadata: _usageMetadata(decoded),
-        providerMetadata: openAiProviderMetadata(decoded),
+        providerMetadata: providerMeta,
       );
     } on Object catch (error, stackTrace) {
       stopwatch.stop();
@@ -117,12 +123,16 @@ class XaiProvider
         if (choices is! List || choices.isEmpty) continue;
         final delta = choices.first['delta'];
         if (delta is! Map) continue;
-        accumulator.addDelta(delta);
+        final hadReasoning = accumulator.addDelta(delta);
         final text = delta['content'];
-        if (text is! String || text.isEmpty) continue;
-        buffer.write(text);
+        final hasText = text is String && text.isNotEmpty;
+        if (hasText) {
+          buffer.write(text);
+        }
+        if (!hasText && !hadReasoning) continue;
         yield AiResponse(
           text: buffer.toString(),
+          thinking: accumulator.reasoningText,
           modelId: model.id,
           latency: stopwatch.elapsed,
         );
@@ -130,6 +140,7 @@ class XaiProvider
       if (accumulator.hasToolCalls) {
         yield AiResponse(
           text: buffer.toString(),
+          thinking: accumulator.reasoningText,
           modelId: model.id,
           latency: stopwatch.elapsed,
           toolCalls: accumulator.build(),

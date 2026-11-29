@@ -33,9 +33,9 @@ const ToolDefinition searchToolsDefinition = ToolDefinition(
 
 // Executes the two-path tool pipeline:
 // Path A (EmbeddingGemma installed + useEmbeddingBeforeRegex == true):
-//   embed -> sqlite-vec top-5 -> deterministic match on top-5 -> LLM with top-5 + search_tools
-// Path B (EmbeddingGemma missing OR useEmbeddingBeforeRegex == false):
-//   deterministic match on full catalog -> keyword top-5 + search_tools -> LLM
+//   embed -> sqlite-vec top-5 -> deterministic match on top-5 -> LLM with top-5 + @mentions + search_tools
+// Path B (EmbeddingGemma missing OR useEmbeddingBeforeRegex == false, default):
+//   deterministic match on full catalog -> LLM with only @mentioned tools + search_tools
 class ToolExecutionPipeline {
   ToolExecutionPipeline({
     required this.registry,
@@ -44,6 +44,7 @@ class ToolExecutionPipeline {
     this.maxTurns = 8,
     this.topK = 5,
     this.onToolInvoked,
+    this.onToolUsed,
   });
 
   final ToolRegistry registry;
@@ -52,6 +53,24 @@ class ToolExecutionPipeline {
   final int maxTurns;
   final int topK;
   final FutureOr<void> Function()? onToolInvoked;
+  final FutureOr<void> Function(String toolId)? onToolUsed;
+
+  static final RegExp _mentionPattern = RegExp(
+    r'(?:^|\s)@([a-z][a-z0-9_]{1,63})(?=\s|$|[.,!?;:])',
+  );
+
+  static List<String> extractMentionedToolIds(String text) {
+    if (text.isEmpty) return const [];
+    final ids = <String>[];
+    final seen = <String>{};
+    for (final match in _mentionPattern.allMatches(text)) {
+      final id = match.group(1);
+      if (id != null && seen.add(id)) {
+        ids.add(id);
+      }
+    }
+    return ids;
+  }
 
   Future<({ToolCall? deterministicCall, List<ToolDefinition> initialTools})>
   _prepareRouting(AiRequest request, String lastUserText) async {
@@ -60,7 +79,7 @@ class ToolExecutionPipeline {
         await embeddingService!.isEmbeddingModelAvailable();
     final useEmbeddingFirst =
         embeddingAvailable &&
-        (await resolveUseEmbeddingBeforeRegex?.call() ?? true);
+        (await resolveUseEmbeddingBeforeRegex?.call() ?? false);
 
     List<ToolSearchCandidate> precomputedCandidates = const [];
 
@@ -86,24 +105,28 @@ class ToolExecutionPipeline {
       }
     }
 
+    final mentionedIds = extractMentionedToolIds(lastUserText);
     if (request.tools.isNotEmpty) {
-      return (
-        deterministicCall: null,
-        initialTools: List<ToolDefinition>.from(request.tools),
-      );
+      final initial = List<ToolDefinition>.from(request.tools);
+      final existing = {for (final t in initial) t.name};
+      for (final id in mentionedIds) {
+        final registered = registry.find(id);
+        if (registered != null &&
+            registered.enabled &&
+            !registered.isInternal &&
+            existing.add(registered.definition.name)) {
+          initial.add(registered.definition);
+        }
+      }
+      return (deterministicCall: null, initialTools: initial);
     }
 
     final selected = <ToolDefinition>[];
     final seenNames = <String>{};
 
-    final candidates = precomputedCandidates.isNotEmpty
-        ? precomputedCandidates
-        : (embeddingService != null
-              ? await embeddingService!.searchTopTools(lastUserText, limit: topK)
-              : const <ToolSearchCandidate>[]);
-
-    for (final candidate in candidates) {
-      final registered = registry.find(candidate.tool.id);
+    // Always inject explicitly @mentioned tools so the LLM can one-shot call them.
+    for (final id in mentionedIds) {
+      final registered = registry.find(id);
       if (registered == null || !registered.enabled || registered.isInternal) {
         continue;
       }
@@ -112,10 +135,15 @@ class ToolExecutionPipeline {
       }
     }
 
-    if (selected.isEmpty) {
-      for (final def in registry.userVisibleDefinitions.take(topK)) {
-        if (seenNames.add(def.name)) {
-          selected.add(def);
+    // Only pre-inject semantic shortlist when EmbeddingGemma routing is explicitly enabled.
+    if (useEmbeddingFirst) {
+      for (final candidate in precomputedCandidates) {
+        final registered = registry.find(candidate.tool.id);
+        if (registered == null || !registered.enabled || registered.isInternal) {
+          continue;
+        }
+        if (seenNames.add(registered.definition.name)) {
+          selected.add(registered.definition);
         }
       }
     }
@@ -140,6 +168,7 @@ class ToolExecutionPipeline {
   }) async {
     if (call.name != searchToolsName) {
       await onToolInvoked?.call();
+      await onToolUsed?.call(call.name);
       return registry.execute(call);
     }
 
@@ -236,13 +265,22 @@ class ToolExecutionPipeline {
 
     if (prep.deterministicCall != null) {
       await onToolInvoked?.call();
+      await onToolUsed?.call(prep.deterministicCall!.name);
       final result = await registry.execute(prep.deterministicCall!);
+      final rawToolResponse = result.result['tool_response'];
+      final responseText =
+          rawToolResponse is String && rawToolResponse.trim().isNotEmpty
+          ? rawToolResponse.trim()
+          : jsonEncode(result.result);
       return AiResponse(
-        text: jsonEncode(result.result),
+        text: responseText,
         modelId: request.modelId ?? '',
         latency: Duration.zero,
         toolCalls: [prep.deterministicCall!],
-        metadata: const {'tool_layer': 'deterministic'},
+        metadata: {
+          'tool_layer': 'deterministic',
+          'tool_result': jsonEncode(result.result),
+        },
       );
     }
 
@@ -299,13 +337,22 @@ class ToolExecutionPipeline {
 
     if (prep.deterministicCall != null) {
       await onToolInvoked?.call();
+      await onToolUsed?.call(prep.deterministicCall!.name);
       final result = await registry.execute(prep.deterministicCall!);
+      final rawToolResponse = result.result['tool_response'];
+      final responseText =
+          rawToolResponse is String && rawToolResponse.trim().isNotEmpty
+          ? rawToolResponse.trim()
+          : jsonEncode(result.result);
       yield AiResponse(
-        text: jsonEncode(result.result),
+        text: responseText,
         modelId: request.modelId ?? '',
         latency: Duration.zero,
         toolCalls: [prep.deterministicCall!],
-        metadata: const {'tool_layer': 'deterministic'},
+        metadata: {
+          'tool_layer': 'deterministic',
+          'tool_result': jsonEncode(result.result),
+        },
       );
       return;
     }
@@ -321,13 +368,54 @@ class ToolExecutionPipeline {
         tools: List<ToolDefinition>.unmodifiable(activeTools),
       );
       AiResponse? lastSnapshot;
+      var prevThinking = '';
+      var prevText = '';
+      var pendingEventsOnFinal = const <Map<String, dynamic>>[];
+
       await for (final snapshot in streamGenerate(turnRequest)) {
         lastSnapshot = snapshot;
+        final events = <Map<String, dynamic>>[];
+        if (snapshot.thinking != prevThinking && snapshot.thinking.isNotEmpty) {
+          final delta = snapshot.thinking.startsWith(prevThinking)
+              ? snapshot.thinking.substring(prevThinking.length)
+              : snapshot.thinking;
+          prevThinking = snapshot.thinking;
+          if (delta.isNotEmpty) {
+            events.add({'type': 'thinking_delta', 'delta': delta});
+          }
+        }
+        if (snapshot.text != prevText && snapshot.text.isNotEmpty) {
+          final delta = snapshot.text.startsWith(prevText)
+              ? snapshot.text.substring(prevText.length)
+              : snapshot.text;
+          prevText = snapshot.text;
+          if (delta.isNotEmpty) {
+            events.add({'type': 'text_delta', 'delta': delta});
+          }
+        }
         if (snapshot.toolCalls.isEmpty) {
-          yield snapshot;
+          if (events.isNotEmpty || snapshot.text.isNotEmpty) {
+            yield snapshot.copyWith(
+              providerMetadata: {
+                ...snapshot.providerMetadata,
+                if (events.isNotEmpty) 'agentic_events': events,
+              },
+            );
+          }
+        } else {
+          pendingEventsOnFinal = events;
         }
       }
       final finalResponse = lastSnapshot;
+      if (pendingEventsOnFinal.isNotEmpty && finalResponse != null) {
+        yield AiResponse(
+          text: finalResponse.text,
+          thinking: finalResponse.thinking,
+          modelId: finalResponse.modelId,
+          latency: finalResponse.latency,
+          providerMetadata: {'agentic_events': pendingEventsOnFinal},
+        );
+      }
       if (finalResponse == null ||
           finalResponse.toolCalls.isEmpty ||
           turn >= maxTurns) {
@@ -338,27 +426,60 @@ class ToolExecutionPipeline {
       }
       final results = <ToolResult>[];
       for (final call in finalResponse.toolCalls) {
+        final callId = call.id ?? '${call.name}_${turn}_${results.length}';
+        final reg = registry.find(call.name);
+        final runningStatus = call.name == searchToolsName
+            ? 'Searching tools'
+            : (reg?.effectiveRunningStatus ?? 'Calling tool: ${call.name}');
+        final completedStatus = call.name == searchToolsName
+            ? 'Searched tools'
+            : (reg?.effectiveCompletedStatus ?? 'Called tool: ${call.name}');
         yield AiResponse(
           text: finalResponse.text,
+          thinking: finalResponse.thinking,
           modelId: finalResponse.modelId,
           latency: finalResponse.latency,
           metadata: {'tool_status': 'running', 'tool_name': call.name},
+          providerMetadata: {
+            'agentic_events': [
+              {
+                'type': 'tool_running',
+                'callId': callId,
+                'toolId': call.name,
+                'arguments': call.arguments,
+                'runningStatus': runningStatus,
+                'completedStatus': completedStatus,
+              },
+            ],
+          },
         );
-        results.add(
-          await _executeWithSearchSupport(
-            call,
-            activeTools: activeTools,
-            searchToolsUsed: searchToolsUsed,
-            markSearchToolsUsed: () => searchToolsUsed = true,
-          ),
+        final toolResult = await _executeWithSearchSupport(
+          call,
+          activeTools: activeTools,
+          searchToolsUsed: searchToolsUsed,
+          markSearchToolsUsed: () => searchToolsUsed = true,
+        );
+        results.add(toolResult);
+        yield AiResponse(
+          text: finalResponse.text,
+          thinking: finalResponse.thinking,
+          modelId: finalResponse.modelId,
+          latency: finalResponse.latency,
+          metadata: {'tool_status': 'completed', 'tool_name': call.name},
+          providerMetadata: {
+            'agentic_events': [
+              {
+                'type': 'tool_completed',
+                'callId': callId,
+                'toolId': call.name,
+                'output': toolResult.result,
+                'isError': toolResult.isError,
+                'completedStatus': completedStatus,
+              },
+            ],
+          },
         );
       }
-      yield AiResponse(
-        text: finalResponse.text,
-        modelId: finalResponse.modelId,
-        latency: finalResponse.latency,
-        metadata: {'tool_status': 'completed'},
-      );
       workingMessages = [
         ...workingMessages,
         AiMessage.assistant(

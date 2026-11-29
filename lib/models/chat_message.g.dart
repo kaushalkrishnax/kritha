@@ -16,6 +16,11 @@ _ChatMessage _$ChatMessageFromJson(Map<String, dynamic> json) => _ChatMessage(
           ?.map((e) => ChatAttachment.fromJson(e as Map<String, dynamic>))
           .toList() ??
       const <ChatAttachment>[],
+  segments:
+      (json['segments'] as List<dynamic>?)
+          ?.map((e) => ChatSegment.fromJson(e as Map<String, dynamic>))
+          .toList() ??
+      const <ChatSegment>[],
 );
 
 Map<String, dynamic> _$ChatMessageToJson(_ChatMessage instance) =>
@@ -25,6 +30,7 @@ Map<String, dynamic> _$ChatMessageToJson(_ChatMessage instance) =>
       'text': instance.text,
       'createdAt': instance.createdAt.toIso8601String(),
       'attachments': instance.attachments,
+      'segments': instance.segments,
     };
 
 const _$ChatRoleEnumMap = {

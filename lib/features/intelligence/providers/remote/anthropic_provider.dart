@@ -103,8 +103,10 @@ class AnthropicProvider with ToolCallingAdapter implements InferenceProvider {
       );
       stopwatch.stop();
       final thinkingBlocks = _extractThinkingBlocks(message);
+      final thinkingText = _thinkingTextFromBlocks(thinkingBlocks);
       return AiResponse(
         text: message.text,
+        thinking: thinkingText,
         modelId: model.id,
         latency: stopwatch.elapsed,
         toolCalls: _callsFromMessage(message),
@@ -136,6 +138,7 @@ class AnthropicProvider with ToolCallingAdapter implements InferenceProvider {
     final client = _createClient(credential);
     final stopwatch = Stopwatch()..start();
     final buffer = StringBuffer();
+    final thinkingBuffer = StringBuffer();
     final pendingBlocks = <int, _PendingAnthropicToolUse>{};
     final pendingThinking = <int, _PendingAnthropicThinkingBlock>{};
     final completedCalls = <ToolCall>[];
@@ -163,6 +166,15 @@ class AnthropicProvider with ToolCallingAdapter implements InferenceProvider {
                 initialThinking: contentBlock.thinking,
                 initialSignature: contentBlock.signature,
               );
+              if (contentBlock.thinking.isNotEmpty) {
+                thinkingBuffer.write(contentBlock.thinking);
+                yield AiResponse(
+                  text: buffer.toString(),
+                  thinking: thinkingBuffer.toString(),
+                  modelId: model.id,
+                  latency: stopwatch.elapsed,
+                );
+              }
             } else if (contentBlock is ant.RedactedThinkingBlock) {
               completedThinking.add({
                 'type': 'redacted_thinking',
@@ -186,6 +198,13 @@ class AnthropicProvider with ToolCallingAdapter implements InferenceProvider {
             } else if (delta is ant.ThinkingDelta) {
               if (delta.thinking.isNotEmpty) {
                 pendingThinking[index]?.thinking.write(delta.thinking);
+                thinkingBuffer.write(delta.thinking);
+                yield AiResponse(
+                  text: buffer.toString(),
+                  thinking: thinkingBuffer.toString(),
+                  modelId: model.id,
+                  latency: stopwatch.elapsed,
+                );
               }
             } else if (delta is ant.SignatureDelta) {
               if (delta.signature.isNotEmpty) {
@@ -195,6 +214,7 @@ class AnthropicProvider with ToolCallingAdapter implements InferenceProvider {
               buffer.write(delta.text);
               yield AiResponse(
                 text: buffer.toString(),
+                thinking: thinkingBuffer.toString(),
                 modelId: model.id,
                 latency: stopwatch.elapsed,
               );
@@ -212,6 +232,7 @@ class AnthropicProvider with ToolCallingAdapter implements InferenceProvider {
       if (completedCalls.isNotEmpty || completedThinking.isNotEmpty) {
         yield AiResponse(
           text: buffer.toString(),
+          thinking: thinkingBuffer.toString(),
           modelId: model.id,
           latency: stopwatch.elapsed,
           toolCalls: completedCalls,
@@ -512,6 +533,20 @@ class AnthropicProvider with ToolCallingAdapter implements InferenceProvider {
       }
     }
     return blocks;
+  }
+
+  String _thinkingTextFromBlocks(List<Map<String, dynamic>> blocks) {
+    final buffer = StringBuffer();
+    for (final block in blocks) {
+      if (block['type'] == 'thinking') {
+        final t = block['thinking'];
+        if (t is String && t.isNotEmpty) {
+          if (buffer.isNotEmpty) buffer.writeln('\n');
+          buffer.write(t);
+        }
+      }
+    }
+    return buffer.toString();
   }
 
   Map<String, String> _usageMetadata(ant.Message message) {

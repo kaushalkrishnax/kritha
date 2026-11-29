@@ -16,7 +16,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$ChatMessage {
 
- String get id; ChatRole get role; String get text; DateTime get createdAt; List<ChatAttachment> get attachments;
+ String get id; ChatRole get role; String get text; DateTime get createdAt; List<ChatAttachment> get attachments; List<ChatSegment> get segments;
 /// Create a copy of ChatMessage
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -30,20 +30,20 @@ $ChatMessageCopyWith<ChatMessage> get copyWith => _$ChatMessageCopyWithImpl<Chat
 @override
 bool operator ==(Object other) {
   final _this = this as ChatMessage;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is ChatMessage&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.role, _this.role) || other.role == _this.role)&&(identical(other.text, _this.text) || other.text == _this.text)&&(identical(other.createdAt, _this.createdAt) || other.createdAt == _this.createdAt)&&const DeepCollectionEquality().equals(other.attachments, _this.attachments));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ChatMessage&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.role, _this.role) || other.role == _this.role)&&(identical(other.text, _this.text) || other.text == _this.text)&&(identical(other.createdAt, _this.createdAt) || other.createdAt == _this.createdAt)&&const DeepCollectionEquality().equals(other.attachments, _this.attachments)&&const DeepCollectionEquality().equals(other.segments, _this.segments));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as ChatMessage;
-  return Object.hash(runtimeType,_this.id,_this.role,_this.text,_this.createdAt,const DeepCollectionEquality().hash(_this.attachments));
+  return Object.hash(runtimeType,_this.id,_this.role,_this.text,_this.createdAt,const DeepCollectionEquality().hash(_this.attachments),const DeepCollectionEquality().hash(_this.segments));
 }
 
 @override
 String toString() {
   final _this = this as ChatMessage;
-  return 'ChatMessage(id: ${_this.id}, role: ${_this.role}, text: ${_this.text}, createdAt: ${_this.createdAt}, attachments: ${_this.attachments})';
+  return 'ChatMessage(id: ${_this.id}, role: ${_this.role}, text: ${_this.text}, createdAt: ${_this.createdAt}, attachments: ${_this.attachments}, segments: ${_this.segments})';
 }
 
 
@@ -54,7 +54,7 @@ abstract mixin class $ChatMessageCopyWith<$Res>  {
   factory $ChatMessageCopyWith(ChatMessage value, $Res Function(ChatMessage) _then) = _$ChatMessageCopyWithImpl;
 @useResult
 $Res call({
- String id, ChatRole role, String text, DateTime createdAt, List<ChatAttachment> attachments
+ String id, ChatRole role, String text, DateTime createdAt, List<ChatAttachment> attachments, List<ChatSegment> segments
 });
 
 
@@ -71,14 +71,15 @@ class _$ChatMessageCopyWithImpl<$Res>
 
 /// Create a copy of ChatMessage
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? role = null,Object? text = null,Object? createdAt = null,Object? attachments = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? role = null,Object? text = null,Object? createdAt = null,Object? attachments = null,Object? segments = null,}) {
   return _then(ChatMessage(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,role: null == role ? _self.role : role // ignore: cast_nullable_to_non_nullable
 as ChatRole,text: null == text ? _self.text : text // ignore: cast_nullable_to_non_nullable
 as String,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as DateTime,attachments: null == attachments ? _self.attachments : attachments // ignore: cast_nullable_to_non_nullable
-as List<ChatAttachment>,
+as List<ChatAttachment>,segments: null == segments ? _self.segments : segments // ignore: cast_nullable_to_non_nullable
+as List<ChatSegment>,
   ));
 }
 
@@ -163,10 +164,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  ChatRole role,  String text,  DateTime createdAt,  List<ChatAttachment> attachments)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  ChatRole role,  String text,  DateTime createdAt,  List<ChatAttachment> attachments,  List<ChatSegment> segments)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _ChatMessage() when $default != null:
-return $default(_that.id,_that.role,_that.text,_that.createdAt,_that.attachments);case _:
+return $default(_that.id,_that.role,_that.text,_that.createdAt,_that.attachments,_that.segments);case _:
   return orElse();
 
 }
@@ -184,10 +185,10 @@ return $default(_that.id,_that.role,_that.text,_that.createdAt,_that.attachments
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  ChatRole role,  String text,  DateTime createdAt,  List<ChatAttachment> attachments)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  ChatRole role,  String text,  DateTime createdAt,  List<ChatAttachment> attachments,  List<ChatSegment> segments)  $default,) {final _that = this;
 switch (_that) {
 case _ChatMessage():
-return $default(_that.id,_that.role,_that.text,_that.createdAt,_that.attachments);case _:
+return $default(_that.id,_that.role,_that.text,_that.createdAt,_that.attachments,_that.segments);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -204,10 +205,10 @@ return $default(_that.id,_that.role,_that.text,_that.createdAt,_that.attachments
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  ChatRole role,  String text,  DateTime createdAt,  List<ChatAttachment> attachments)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  ChatRole role,  String text,  DateTime createdAt,  List<ChatAttachment> attachments,  List<ChatSegment> segments)?  $default,) {final _that = this;
 switch (_that) {
 case _ChatMessage() when $default != null:
-return $default(_that.id,_that.role,_that.text,_that.createdAt,_that.attachments);case _:
+return $default(_that.id,_that.role,_that.text,_that.createdAt,_that.attachments,_that.segments);case _:
   return null;
 
 }
@@ -219,7 +220,7 @@ return $default(_that.id,_that.role,_that.text,_that.createdAt,_that.attachments
 @JsonSerializable()
 
 class _ChatMessage implements ChatMessage {
-  const _ChatMessage({required this.id, required this.role, required this.text, required this.createdAt,  List<ChatAttachment> attachments = const <ChatAttachment>[]}): _attachments = attachments;
+  const _ChatMessage({required this.id, required this.role, required this.text, required this.createdAt,  List<ChatAttachment> attachments = const <ChatAttachment>[],  List<ChatSegment> segments = const <ChatSegment>[]}): _attachments = attachments,_segments = segments;
   factory _ChatMessage.fromJson(Map<String, dynamic> json) => _$ChatMessageFromJson(json);
 
 @override final  String id;
@@ -231,6 +232,13 @@ class _ChatMessage implements ChatMessage {
   if (_attachments is EqualUnmodifiableListView) return _attachments;
   // ignore: implicit_dynamic_type
   return EqualUnmodifiableListView(_attachments);
+}
+
+ final  List<ChatSegment> _segments;
+@override@JsonKey() List<ChatSegment> get segments {
+  if (_segments is EqualUnmodifiableListView) return _segments;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_segments);
 }
 
 
@@ -247,18 +255,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _ChatMessage&&(identical(other.id, id) || other.id == id)&&(identical(other.role, role) || other.role == role)&&(identical(other.text, text) || other.text == text)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&const DeepCollectionEquality().equals(other.attachments, _attachments));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _ChatMessage&&(identical(other.id, id) || other.id == id)&&(identical(other.role, role) || other.role == role)&&(identical(other.text, text) || other.text == text)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&const DeepCollectionEquality().equals(other.attachments, _attachments)&&const DeepCollectionEquality().equals(other.segments, _segments));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,id,role,text,createdAt,const DeepCollectionEquality().hash(_attachments));
+    return Object.hash(runtimeType,id,role,text,createdAt,const DeepCollectionEquality().hash(_attachments),const DeepCollectionEquality().hash(_segments));
 }
 
 @override
 String toString() {
-    return 'ChatMessage(id: $id, role: $role, text: $text, createdAt: $createdAt, attachments: $attachments)';
+    return 'ChatMessage(id: $id, role: $role, text: $text, createdAt: $createdAt, attachments: $attachments, segments: $segments)';
 }
 
 
@@ -269,7 +277,7 @@ abstract mixin class _$ChatMessageCopyWith<$Res> implements $ChatMessageCopyWith
   factory _$ChatMessageCopyWith(_ChatMessage value, $Res Function(_ChatMessage) _then) = __$ChatMessageCopyWithImpl;
 @override @useResult
 $Res call({
- String id, ChatRole role, String text, DateTime createdAt, List<ChatAttachment> attachments
+ String id, ChatRole role, String text, DateTime createdAt, List<ChatAttachment> attachments, List<ChatSegment> segments
 });
 
 
@@ -286,14 +294,15 @@ class __$ChatMessageCopyWithImpl<$Res>
 
 /// Create a copy of ChatMessage
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? role = null,Object? text = null,Object? createdAt = null,Object? attachments = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? role = null,Object? text = null,Object? createdAt = null,Object? attachments = null,Object? segments = null,}) {
   return _then(_ChatMessage(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,role: null == role ? _self.role : role // ignore: cast_nullable_to_non_nullable
 as ChatRole,text: null == text ? _self.text : text // ignore: cast_nullable_to_non_nullable
 as String,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as DateTime,attachments: null == attachments ? _self._attachments : attachments // ignore: cast_nullable_to_non_nullable
-as List<ChatAttachment>,
+as List<ChatAttachment>,segments: null == segments ? _self._segments : segments // ignore: cast_nullable_to_non_nullable
+as List<ChatSegment>,
   ));
 }
 
