@@ -3,11 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hugeicons/hugeicons.dart';
 import 'package:uuid/uuid.dart';
 
-import '../../core/providers.dart';
+import '../../core/capability_colors.dart';
 import '../../core/theme.dart';
 import '../../data/app_database.dart';
 import '../../models/model_record.dart';
 import '../../widgets/create_popup.dart';
+import '../../widgets/kritha_form_field.dart';
 import '../../widgets/skeleton.dart';
 import '../intelligence/models/ai_request.dart';
 import '../intelligence/models/task_registry.dart';
@@ -230,10 +231,6 @@ class _LocalProviderModelGroup extends ConsumerWidget {
                 tags: state.tags[model.id],
                 files: state.artifactFiles[model.id] ??
                     const <ResolvedModelArtifactFile>[],
-                variants: [
-                  for (final v in state.models.values)
-                    if (v.parentModelId == model.id) v,
-                ]..sort((a, b) => a.displayName.compareTo(b.displayName)),
               ),
         ]..sort(
             (left, right) => left.model.displayName
@@ -262,9 +259,8 @@ class _LocalProviderModelGroup extends ConsumerWidget {
               child: Column(
                 children: [
                   for (var index = 0; index < filtered.length; index++) ...[
-                    _ExpandableBaseModelCard(
+                    _ExpandableModelCard(
                       model: filtered[index].model,
-                      variants: filtered[index].variants,
                       isLocal: true,
                       tags: filtered[index].tags,
                       files: filtered[index].files,
@@ -439,12 +435,8 @@ class _ProviderModelGroupState extends ConsumerState<_ProviderModelGroup> {
                 child: Column(
                   children: [
                     for (var index = 0; index < filtered.length; index++) ...[
-                      _ExpandableBaseModelCard(
+                      _ExpandableModelCard(
                         model: filtered[index],
-                        variants: [
-                          for (final v in activeState.models.values)
-                            if (v.parentModelId == filtered[index].id) v,
-                        ]..sort((a, b) => a.displayName.compareTo(b.displayName)),
                         isLocal: false,
                         tags: activeState.tags[filtered[index].id],
                         files: const [],
@@ -464,52 +456,164 @@ class _ProviderModelGroupState extends ConsumerState<_ProviderModelGroup> {
   }
 }
 
-class _ExpandableBaseModelCard extends ConsumerStatefulWidget {
-  const _ExpandableBaseModelCard({
+class _ExpandableModelCard extends ConsumerStatefulWidget {
+  const _ExpandableModelCard({
     required this.model,
-    required this.variants,
     required this.isLocal,
     required this.tags,
     required this.files,
   });
 
   final ModelRecord model;
-  final List<ModelRecord> variants;
   final bool isLocal;
   final ModelTags? tags;
   final List<ResolvedModelArtifactFile> files;
 
   @override
-  ConsumerState<_ExpandableBaseModelCard> createState() =>
-      _ExpandableBaseModelCardState();
+  ConsumerState<_ExpandableModelCard> createState() =>
+      _ExpandableModelCardState();
 }
 
-class _ExpandableBaseModelCardState
-    extends ConsumerState<_ExpandableBaseModelCard> {
+class _ExpandableModelCardState extends ConsumerState<_ExpandableModelCard> {
   bool _expanded = false;
-  ModelSettingsRecord? _baseSettings;
+  bool _loaded = false;
+  bool _saving = false;
+  late TextEditingController _modelIdController;
+  late TextEditingController _tempController;
+  late TextEditingController _topPController;
+  late TextEditingController _topKController;
+  late TextEditingController _maxTokensController;
+  late TextEditingController _thinkingTokensController;
+  late List<AiTaskId> _selectedTasks;
+  String? _errorText;
+
+  @override
+  void initState() {
+    super.initState();
+    _modelIdController = TextEditingController(
+      text: widget.model.externalModelId,
+    );
+    _tempController = TextEditingController(text: '1.0');
+    _topPController = TextEditingController(text: '0.95');
+    _topKController = TextEditingController(text: '40');
+    _maxTokensController = TextEditingController();
+    _thinkingTokensController = TextEditingController();
+    _selectedTasks = [
+      for (final t in widget.model.tasks) t.task,
+    ];
+    if (_selectedTasks.isEmpty) {
+      _selectedTasks = [AiTaskId.textGeneration];
+    }
+  }
+
+  @override
+  void dispose() {
+    _modelIdController.dispose();
+    _tempController.dispose();
+    _topPController.dispose();
+    _topKController.dispose();
+    _maxTokensController.dispose();
+    _thinkingTokensController.dispose();
+    super.dispose();
+  }
 
   Future<void> _toggleExpanded() async {
     final next = !_expanded;
     setState(() => _expanded = next);
-    if (next && _baseSettings == null) {
+    if (next && !_loaded) {
       final loaded = await ref
           .read(modelRepositoryProvider)
           .settingsFor(widget.model.id);
-      if (mounted) {
-        setState(() => _baseSettings = loaded);
-      }
+      if (!mounted) return;
+      final opts = loaded?.options ?? const AiGenerationOptions();
+      _tempController.text = opts.temperature.toString();
+      _topPController.text = opts.topP.toString();
+      _topKController.text = opts.topK.toString();
+      _maxTokensController.text = opts.maxOutputTokens?.toString() ?? '';
+      _thinkingTokensController.text =
+          loaded?.maxThinkingTokens?.toString() ?? '';
+      setState(() => _loaded = true);
     }
   }
 
-  Future<void> _openCreateVariant() async {
-    await createPopup<void>(
-      context: context,
-      builder: (_) => _CreateVariantDialog(baseModel: widget.model),
-    );
+  Future<void> _saveModel() async {
+    if (widget.model.isSystemLocked) return;
+    final nextModelId = _modelIdController.text.trim();
+    if (nextModelId.isEmpty) {
+      setState(() => _errorText = 'Model ID is required.');
+      return;
+    }
+    if (_selectedTasks.isEmpty) {
+      setState(() => _errorText = 'Select at least one canonical task tag.');
+      return;
+    }
+
+    setState(() {
+      _saving = true;
+      _errorText = null;
+    });
+
+    try {
+      final repo = ref.read(modelRepositoryProvider);
+      final existing = await repo.settingsFor(widget.model.id);
+      final opts = AiGenerationOptions(
+        temperature:
+            double.tryParse(_tempController.text.trim()) ??
+            existing?.options.temperature ??
+            1.0,
+        topP:
+            double.tryParse(_topPController.text.trim()) ??
+            existing?.options.topP ??
+            0.95,
+        topK:
+            int.tryParse(_topKController.text.trim()) ??
+            existing?.options.topK ??
+            40,
+        maxOutputTokens: int.tryParse(_maxTokensController.text.trim()),
+      );
+      final maxThinkingTokens = int.tryParse(
+        _thinkingTokensController.text.trim(),
+      );
+
+      final updatedModel = widget.model.copyWith(
+        externalModelId: nextModelId,
+        tasks: [
+          for (final task in _selectedTasks)
+            TaskDeclaration(
+              task: task,
+              confidence: TaskMetadataConfidence.explicit,
+              source: TaskMetadataSource.manual,
+            ),
+        ],
+        updatedAt: DateTime.now(),
+      );
+      await repo.saveModel(updatedModel);
+      await repo.saveSettings(
+        ModelSettingsRecord(
+          id: existing?.id ?? const Uuid().v4(),
+          modelId: widget.model.id,
+          options: opts,
+          maxThinkingTokens: maxThinkingTokens,
+          updatedAt: DateTime.now(),
+        ),
+      );
+      ref.invalidate(activeModelsProvider);
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Saved ${displayModelName(updatedModel.displayName)}')),
+      );
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _errorText = '$error';
+      });
+    }
   }
 
-  Future<void> _deleteBaseModel() async {
+  Future<void> _deleteModel() async {
+    if (widget.model.isSystemLocked) return;
     try {
       await ref
           .read(activeModelsProvider.notifier)
@@ -552,7 +656,7 @@ class _ExpandableBaseModelCardState
   @override
   Widget build(BuildContext context) {
     final model = widget.model;
-    final options = _baseSettings?.options ?? const AiGenerationOptions();
+    final locked = model.isSystemLocked;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -594,16 +698,38 @@ class _ExpandableBaseModelCardState
                     ],
                   ),
                 ),
-                if (model.isSystemLocked)
-                  _LocalStatusChip(
-                    label: 'System Locked (Layer 2)',
-                    color: KrithaColors.accentBlue,
-                  )
-                else if (widget.variants.isNotEmpty)
-                  _LocalStatusChip(
-                    label:
-                        '${widget.variants.length} variant${widget.variants.length == 1 ? '' : 's'}',
-                    color: KrithaColors.textSecondary,
+                if (locked)
+                  Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: KrithaSpacing.s8,
+                      vertical: KrithaSpacing.s4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: KrithaColors.textMuted.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(KrithaRadius.full),
+                      border: Border.all(
+                        color: KrithaColors.textMuted.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.lock_outline,
+                          size: 12,
+                          color: KrithaColors.textMuted,
+                        ),
+                        SizedBox(width: KrithaSpacing.s4),
+                        Text(
+                          'System',
+                          style: TextStyle(
+                            fontSize: KrithaText.size2xs,
+                            fontWeight: FontWeight.w600,
+                            color: KrithaColors.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 SizedBox(width: KrithaSpacing.s4),
                 Icon(
@@ -617,7 +743,7 @@ class _ExpandableBaseModelCardState
             ),
           ),
         ),
-        if (_expanded) ...[
+        if (_expanded)
           Padding(
             padding: EdgeInsets.only(
               left: KrithaSpacing.s16,
@@ -626,525 +752,147 @@ class _ExpandableBaseModelCardState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Task Tags (Read-only)',
-                  style: TextStyle(
-                    fontSize: KrithaText.size2xs,
-                    fontWeight: FontWeight.w600,
-                    color: KrithaColors.textMuted,
-                  ),
+                KrithaFormField(
+                  label: 'Model ID',
+                  controller: _modelIdController,
+                  enabled: !locked,
+                  trailing: locked
+                      ? Icon(
+                          Icons.lock_outline,
+                          size: 16,
+                          color: KrithaColors.textDimmed,
+                        )
+                      : null,
                 ),
-                SizedBox(height: KrithaSpacing.s6),
-                Wrap(
-                  spacing: KrithaSpacing.s6,
-                  runSpacing: KrithaSpacing.s6,
-                  children: [
-                    if (model.tasks.isEmpty)
-                      _LocalStatusChip(
-                        label: 'Text Generation',
-                        color: KrithaColors.textMuted,
-                      )
-                    else
+                SizedBox(height: KrithaSpacing.s10),
+                if (locked)
+                  Wrap(
+                    spacing: KrithaSpacing.s6,
+                    runSpacing: KrithaSpacing.s6,
+                    children: [
                       for (final declaration in model.tasks)
                         _LocalStatusChip(
                           label: declaration.task.displayName,
-                          color: KrithaColors.textSecondary,
+                          color: taskColor(declaration.task),
                         ),
-                  ],
-                ),
-                SizedBox(height: KrithaSpacing.s10),
-                Text(
-                  'Default Settings (Read-only): '
-                  'temp ${options.temperature.toStringAsFixed(2)} · '
-                  'topP ${options.topP.toStringAsFixed(2)} · '
-                  'topK ${options.topK}'
-                  '${options.maxOutputTokens != null ? ' · maxTokens ${options.maxOutputTokens}' : ''}',
-                  style: TextStyle(
-                    fontSize: KrithaText.sizeXs,
-                    color: KrithaColors.textMuted,
-                  ),
-                ),
-                SizedBox(height: KrithaSpacing.s10),
-                if (model.isSystemLocked)
+                    ],
+                  )
+                else ...[
                   Text(
-                    'Managed from Settings -> Local Assistant Setup. '
-                    'Cannot be deleted, renamed, or forked.',
+                    'Capabilities',
                     style: TextStyle(
                       fontSize: KrithaText.sizeXs,
-                      color: KrithaColors.textMuted,
+                      fontWeight: FontWeight.w600,
+                      color: KrithaColors.textSecondary,
                     ),
-                  )
-                else
-                  Wrap(
-                    spacing: KrithaSpacing.s8,
-                    runSpacing: KrithaSpacing.s8,
+                  ),
+                  SizedBox(height: KrithaSpacing.s6),
+                  TaskTagEditor(
+                    selectedTasks: _selectedTasks,
+                    onChanged: (next) => setState(() => _selectedTasks = next),
+                  ),
+                  SizedBox(height: KrithaSpacing.s12),
+                  Row(
                     children: [
-                      OutlinedButton.icon(
-                        key: ValueKey('create-variant-${model.id}'),
-                        onPressed: _openCreateVariant,
-                        icon: KrithaIcon(
-                          icon: HugeIcons.strokeRoundedPlusSign,
-                          size: 14,
+                      Expanded(
+                        child: KrithaFormField(
+                          label: 'Temperature',
+                          controller: _tempController,
+                          keyboardType: TextInputType.number,
                         ),
-                        label: const Text('Create a variant to customize settings'),
                       ),
-                      if (widget.isLocal)
-                        OutlinedButton(
-                          key: ValueKey('manage-setup-${model.id}'),
-                          onPressed: _openManageSetup,
-                          child: const Text('Manage Artifacts'),
+                      SizedBox(width: KrithaSpacing.s8),
+                      Expanded(
+                        child: KrithaFormField(
+                          label: 'Top P',
+                          controller: _topPController,
+                          keyboardType: TextInputType.number,
                         ),
-                      OutlinedButton(
-                        key: ValueKey('delete-model-${model.id}'),
-                        onPressed: _deleteBaseModel,
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: KrithaColors.error,
-                        ),
-                        child: const Text('Delete'),
                       ),
                     ],
                   ),
-                if (widget.variants.isNotEmpty) ...[
-                  SizedBox(height: KrithaSpacing.s12),
-                  for (final variant in widget.variants)
-                    _ExpandableVariantCard(
-                      baseModel: model,
-                      variant: variant,
-                      isLocal: widget.isLocal,
-                    ),
+                  SizedBox(height: KrithaSpacing.s8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: KrithaFormField(
+                          label: 'Top K',
+                          controller: _topKController,
+                          keyboardType: TextInputType.number,
+                        ),
+                      ),
+                      SizedBox(width: KrithaSpacing.s8),
+                      Expanded(
+                        child: KrithaFormField(
+                          label: 'Max Tokens',
+                          controller: _maxTokensController,
+                          keyboardType: TextInputType.number,
+                        ),
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: KrithaSpacing.s8),
+                  KrithaFormField(
+                    label: 'Max Thinking Tokens (optional)',
+                    controller: _thinkingTokensController,
+                    keyboardType: TextInputType.number,
+                  ),
                 ],
-              ],
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-class _ExpandableVariantCard extends ConsumerStatefulWidget {
-  const _ExpandableVariantCard({
-    required this.baseModel,
-    required this.variant,
-    required this.isLocal,
-  });
-
-  final ModelRecord baseModel;
-  final ModelRecord variant;
-  final bool isLocal;
-
-  @override
-  ConsumerState<_ExpandableVariantCard> createState() =>
-      _ExpandableVariantCardState();
-}
-
-class _ExpandableVariantCardState
-    extends ConsumerState<_ExpandableVariantCard> {
-  bool _expanded = false;
-  bool _loaded = false;
-  late TextEditingController _tempController;
-  late TextEditingController _topPController;
-  late TextEditingController _topKController;
-  late TextEditingController _maxTokensController;
-  late List<AiTaskId> _selectedTasks;
-  List<ResolvedModelArtifact> _artifacts = const [];
-
-  @override
-  void initState() {
-    super.initState();
-    _tempController = TextEditingController(text: '1.0');
-    _topPController = TextEditingController(text: '0.95');
-    _topKController = TextEditingController(text: '40');
-    _maxTokensController = TextEditingController();
-    _selectedTasks = [
-      for (final t in widget.variant.tasks) t.task,
-    ];
-  }
-
-  @override
-  void dispose() {
-    _tempController.dispose();
-    _topPController.dispose();
-    _topKController.dispose();
-    _maxTokensController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _loadDetails() async {
-    if (_loaded) return;
-    final repo = ref.read(modelRepositoryProvider);
-    final settings = await repo.settingsFor(widget.variant.id);
-    final artifacts = widget.isLocal
-        ? await repo.artifactsFor(widget.variant.id)
-        : const <ResolvedModelArtifact>[];
-    if (!mounted) return;
-    final opts = settings?.options ?? const AiGenerationOptions();
-    _tempController.text = opts.temperature.toString();
-    _topPController.text = opts.topP.toString();
-    _topKController.text = opts.topK.toString();
-    _maxTokensController.text = opts.maxOutputTokens?.toString() ?? '';
-    setState(() {
-      _artifacts = artifacts;
-      _loaded = true;
-    });
-  }
-
-  Future<void> _saveVariant() async {
-    final repo = ref.read(modelRepositoryProvider);
-    final existing = await repo.settingsFor(widget.variant.id);
-    final opts = AiGenerationOptions(
-      temperature:
-          double.tryParse(_tempController.text.trim()) ??
-          existing?.options.temperature ??
-          1.0,
-      topP:
-          double.tryParse(_topPController.text.trim()) ??
-          existing?.options.topP ??
-          0.95,
-      topK:
-          int.tryParse(_topKController.text.trim()) ??
-          existing?.options.topK ??
-          40,
-      maxOutputTokens: int.tryParse(_maxTokensController.text.trim()),
-    );
-
-    if (widget.isLocal && _selectedTasks.isNotEmpty) {
-      final originalIds = {for (final t in widget.variant.tasks) t.task};
-      final currentIds = _selectedTasks.toSet();
-      final tagsChanged =
-          originalIds.length != currentIds.length ||
-          !originalIds.containsAll(currentIds);
-      if (tagsChanged) {
-        if (!mounted) return;
-        final confirmed = await confirmTaskTagSave(context, ref);
-        if (!confirmed) return;
-        await repo.saveModel(
-          widget.variant.copyWith(
-            tasks: [
-              for (final t in _selectedTasks)
-                TaskDeclaration(
-                  task: t,
-                  confidence: TaskMetadataConfidence.explicit,
-                  source: TaskMetadataSource.manual,
-                ),
-            ],
-            updatedAt: DateTime.now(),
-          ),
-        );
-      }
-    }
-
-    await repo.saveSettings(
-      ModelSettingsRecord(
-        id: existing?.id ?? const Uuid().v4(),
-        modelId: widget.variant.id,
-        options: opts,
-        updatedAt: DateTime.now(),
-      ),
-    );
-    ref.invalidate(activeModelsProvider);
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Saved ${widget.variant.routingDisplayId}')),
-    );
-  }
-
-  Future<void> _toggleInheritedArtifact(
-    ResolvedModelArtifact artifact,
-    bool enabled,
-  ) async {
-    await ref
-        .read(databaseProvider)
-        .setVariantArtifactOverride(
-          widget.variant.id,
-          artifact.record.id,
-          enabled,
-        );
-    final updated = await ref
-        .read(modelRepositoryProvider)
-        .artifactsFor(widget.variant.id);
-    if (mounted) setState(() => _artifacts = updated);
-    ref.invalidate(activeModelsProvider);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: EdgeInsets.only(top: KrithaSpacing.s8),
-      padding: EdgeInsets.all(KrithaSpacing.s10),
-      decoration: BoxDecoration(
-        color: KrithaColors.bgTertiary,
-        borderRadius: BorderRadius.circular(KrithaRadius.sm),
-        border: Border.all(color: KrithaColors.borderSubtle),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          InkWell(
-            onTap: () {
-              final next = !_expanded;
-              setState(() => _expanded = next);
-              if (next) _loadDetails();
-            },
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    widget.variant.routingDisplayId,
+                if (_errorText != null) ...[
+                  SizedBox(height: KrithaSpacing.s8),
+                  Text(
+                    _errorText!,
                     style: TextStyle(
-                      fontSize: KrithaText.sizeSm,
-                      fontWeight: FontWeight.w600,
+                      fontSize: KrithaText.sizeXs,
+                      color: KrithaColors.error,
                     ),
                   ),
-                ),
-                IconButton(
-                  tooltip: 'Delete variant',
-                  onPressed: () => ref
-                      .read(activeModelsProvider.notifier)
-                      .deleteModelRecord(widget.variant.id),
-                  icon: KrithaIcon(
-                    icon: HugeIcons.strokeRoundedTrash,
-                    size: 16,
-                    color: KrithaColors.error,
-                  ),
-                ),
-                Icon(
-                  _expanded
-                      ? Icons.keyboard_arrow_up
-                      : Icons.keyboard_arrow_down,
-                  size: 18,
-                  color: KrithaColors.textMuted,
+                ],
+                SizedBox(height: KrithaSpacing.s12),
+                Wrap(
+                  spacing: KrithaSpacing.s8,
+                  runSpacing: KrithaSpacing.s8,
+                  children: [
+                    if (widget.isLocal && !locked)
+                      OutlinedButton(
+                        key: ValueKey('manage-setup-${model.id}'),
+                        onPressed: _openManageSetup,
+                        child: const Text('Manage Artifacts'),
+                      ),
+                    OutlinedButton.icon(
+                      key: ValueKey('delete-model-${model.id}'),
+                      onPressed: locked ? null : _deleteModel,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: locked
+                            ? KrithaColors.textDimmed
+                            : KrithaColors.error,
+                      ),
+                      icon: Icon(
+                        locked ? Icons.lock_outline : Icons.delete_outline,
+                        size: 16,
+                      ),
+                      label: const Text('Delete'),
+                    ),
+                    FilledButton.icon(
+                      key: ValueKey('save-model-${model.id}'),
+                      onPressed: (locked || _saving || _selectedTasks.isEmpty)
+                          ? null
+                          : _saveModel,
+                      icon: Icon(
+                        locked ? Icons.lock_outline : Icons.check,
+                        size: 16,
+                      ),
+                      label: Text(_saving ? 'Saving...' : 'Save'),
+                    ),
+                  ],
                 ),
               ],
             ),
           ),
-          if (_expanded) ...[
-            SizedBox(height: KrithaSpacing.s8),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _tempController,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Temperature'),
-                  ),
-                ),
-                SizedBox(width: KrithaSpacing.s8),
-                Expanded(
-                  child: TextField(
-                    controller: _topPController,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Top P'),
-                  ),
-                ),
-              ],
-            ),
-            SizedBox(height: KrithaSpacing.s8),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _topKController,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Top K'),
-                  ),
-                ),
-                SizedBox(width: KrithaSpacing.s8),
-                Expanded(
-                  child: TextField(
-                    controller: _maxTokensController,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Max Tokens'),
-                  ),
-                ),
-              ],
-            ),
-            if (widget.isLocal) ...[
-              SizedBox(height: KrithaSpacing.s12),
-              Text(
-                'Local Variant Task Tags',
-                style: TextStyle(
-                  fontSize: KrithaText.sizeXs,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              SizedBox(height: KrithaSpacing.s6),
-              TaskTagEditor(
-                selectedTasks: _selectedTasks,
-                onChanged: (next) => setState(() => _selectedTasks = next),
-              ),
-              if (_artifacts.isNotEmpty) ...[
-                SizedBox(height: KrithaSpacing.s12),
-                Text(
-                  'Artifacts (Inherited default files are selectable overrides)',
-                  style: TextStyle(
-                    fontSize: KrithaText.sizeXs,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                for (final artifact in _artifacts)
-                  CheckboxListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    value: artifact.record.enabled,
-                    onChanged: artifact.inherited
-                        ? (val) => _toggleInheritedArtifact(
-                            artifact,
-                            val ?? true,
-                          )
-                        : null,
-                    title: Text(
-                      artifact.record.targetPath ?? artifact.record.externalPath,
-                      style: TextStyle(fontSize: KrithaText.sizeXs),
-                    ),
-                    subtitle: Text(
-                      artifact.inherited ? 'Inherited from default' : 'Variant file',
-                      style: TextStyle(fontSize: KrithaText.size2xs),
-                    ),
-                  ),
-              ],
-            ],
-            SizedBox(height: KrithaSpacing.s10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                if (widget.isLocal) ...[
-                  OutlinedButton(
-                    key: ValueKey('manage-variant-artifacts-${widget.variant.id}'),
-                    onPressed: () async {
-                      final repoId =
-                          widget.baseModel.metadata['repositoryId']
-                              as String? ??
-                          widget.baseModel.externalModelId;
-                      try {
-                        final details = await ref
-                            .read(modelCatalogueProvider)
-                            .details(repoId);
-                        if (!context.mounted) return;
-                        await showModelSetupWizard(
-                          context,
-                          details: details,
-                          managedModel: widget.variant,
-                        );
-                        ref.invalidate(activeModelsProvider);
-                      } on Object {
-                        if (!context.mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Could not open variant artifacts.',
-                            ),
-                          ),
-                        );
-                      }
-                    },
-                    child: const Text('Manage Artifacts'),
-                  ),
-                  SizedBox(width: KrithaSpacing.s8),
-                ],
-                FilledButton(
-                  onPressed: widget.isLocal && _selectedTasks.isEmpty
-                      ? null
-                      : _saveVariant,
-                  child: const Text('Save Variant'),
-                ),
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _CreateVariantDialog extends ConsumerStatefulWidget {
-  const _CreateVariantDialog({required this.baseModel});
-
-  final ModelRecord baseModel;
-
-  @override
-  ConsumerState<_CreateVariantDialog> createState() =>
-      _CreateVariantDialogState();
-}
-
-class _CreateVariantDialogState extends ConsumerState<_CreateVariantDialog> {
-  final _suffixController = TextEditingController();
-  String? _error;
-  bool _saving = false;
-
-  @override
-  void dispose() {
-    _suffixController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    setState(() {
-      _saving = true;
-      _error = null;
-    });
-    try {
-      await ref
-          .read(activeModelsProvider.notifier)
-          .createVariant(
-            baseModelId: widget.baseModel.id,
-            suffix: _suffixController.text,
-          );
-      if (mounted) Navigator.of(context).pop();
-    } on Object catch (error) {
-      if (mounted) {
-        setState(() {
-          _saving = false;
-          _error = '$error';
-        });
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return CreatePopup(
-      title: 'Create variant',
-      actions: [
-        PopupSecondaryButton(
-          label: 'Cancel',
-          onPressed: _saving ? null : () => Navigator.of(context).pop(),
-        ),
-        PopupPrimaryButton(
-          label: _saving ? 'Creating...' : 'Create',
-          onPressed: _saving ? null : _submit,
-        ),
       ],
-      child: Padding(
-        padding: EdgeInsets.all(KrithaSpacing.s20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Base model: ${widget.baseModel.externalModelId}',
-              style: TextStyle(
-                fontSize: KrithaText.sizeXs,
-                color: KrithaColors.textMuted,
-              ),
-            ),
-            SizedBox(height: KrithaSpacing.s10),
-            TextField(
-              controller: _suffixController,
-              decoration: InputDecoration(
-                labelText: 'Variant suffix',
-                prefixText: '${widget.baseModel.externalModelId}-',
-                hintText: 'creative',
-                errorText: _error,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
-
 class _AddManualRemoteModelDialog extends ConsumerStatefulWidget {
   const _AddManualRemoteModelDialog({
     required this.providerId,
@@ -1227,28 +975,21 @@ class _AddManualRemoteModelDialogState
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            TextField(
+            KrithaFormField(
+              label: 'Model ID',
               controller: _modelIdController,
-              decoration: InputDecoration(
-                labelText: 'Model ID',
-                hintText: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
-                errorText: _error,
-              ),
+              errorText: _error,
             ),
             SizedBox(height: KrithaSpacing.s10),
-            TextField(
+            KrithaFormField(
+              label: 'Display name (optional)',
               controller: _displayNameController,
-              decoration: const InputDecoration(
-                labelText: 'Display name (optional)',
-              ),
             ),
             SizedBox(height: KrithaSpacing.s10),
-            TextField(
+            KrithaFormField(
+              label: 'Initial temperature',
               controller: _tempController,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Initial temperature',
-              ),
             ),
             SizedBox(height: KrithaSpacing.s12),
             Text(

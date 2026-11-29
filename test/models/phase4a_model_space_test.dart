@@ -16,18 +16,18 @@ void main() {
     await db.close();
   });
 
-  test('system-locked FunctionGemma model cannot be deleted or forked', () async {
+  test('system-locked EmbeddingGemma model cannot be deleted or forked', () async {
     final now = DateTime.now();
     await db.saveModelRecord(
       ModelRecord(
-        id: lockedFunctionGemmaModelId,
+        id: lockedEmbeddingGemmaModelId,
         providerId: localLitertlmProviderId,
-        externalModelId: 'kaushalkrishnax/kritha-functiongemma-270m-finetuned',
-        displayName: 'FunctionGemma 270M',
+        externalModelId: 'litert-community/embeddinggemma-300m',
+        displayName: 'EmbeddingGemma',
         isSystemLocked: true,
         tasks: const [
           TaskDeclaration(
-            task: AiTaskId.textGeneration,
+            task: AiTaskId.embeddings,
             confidence: TaskMetadataConfidence.explicit,
             source: TaskMetadataSource.manual,
           ),
@@ -38,7 +38,7 @@ void main() {
     );
 
     await expectLater(
-      () => db.deleteModelRecord(lockedFunctionGemmaModelId),
+      () => db.deleteModelRecord(lockedEmbeddingGemmaModelId),
       throwsStateError,
     );
 
@@ -47,9 +47,9 @@ void main() {
         ModelRecord(
           id: 'variant-1',
           providerId: localLitertlmProviderId,
-          externalModelId: 'kaushalkrishnax/kritha-functiongemma-270m-finetuned',
-          displayName: 'FunctionGemma-custom',
-          parentModelId: lockedFunctionGemmaModelId,
+          externalModelId: 'litert-community/embeddinggemma-300m',
+          displayName: 'EmbeddingGemma-custom',
+          parentModelId: lockedEmbeddingGemmaModelId,
           suffix: 'custom',
           createdAt: now,
           updatedAt: now,

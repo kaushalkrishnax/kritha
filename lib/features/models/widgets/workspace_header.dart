@@ -343,13 +343,20 @@ class WorkspaceDivider extends StatelessWidget {
 }
 
 class CapabilityChip extends StatelessWidget {
-  const CapabilityChip({super.key, required this.label, this.selected = false});
+  const CapabilityChip({
+    super.key,
+    required this.label,
+    this.selected = false,
+    this.color,
+  });
 
   final String label;
   final bool selected;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
+    final accent = color ?? KrithaColors.accentBlue;
     return Container(
       padding: EdgeInsets.symmetric(
         horizontal: KrithaSpacing.s8,
@@ -357,12 +364,12 @@ class CapabilityChip extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: selected
-            ? KrithaColors.accentBlue.withValues(alpha: 0.16)
+            ? accent.withValues(alpha: 0.12)
             : KrithaColors.bgTertiary,
         borderRadius: BorderRadius.circular(KrithaRadius.full),
         border: Border.all(
           color: selected
-              ? KrithaColors.borderAccent
+              ? accent.withValues(alpha: 0.45)
               : KrithaColors.borderSubtle,
         ),
       ),
@@ -371,9 +378,7 @@ class CapabilityChip extends StatelessWidget {
         style: TextStyle(
           fontSize: KrithaText.size2xs,
           fontWeight: FontWeight.w600,
-          color: selected
-              ? KrithaColors.accentLightBlue
-              : KrithaColors.textMuted,
+          color: selected ? accent : KrithaColors.textMuted,
         ),
       ),
     );

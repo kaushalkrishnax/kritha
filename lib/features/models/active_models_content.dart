@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hugeicons/hugeicons.dart';
 
+import '../../core/capability_colors.dart';
 import '../../core/theme.dart';
 import '../../data/app_database.dart';
 import '../intelligence/providers/providers.dart';
@@ -331,7 +332,11 @@ class _MultiModelCard extends ConsumerWidget {
             runSpacing: KrithaSpacing.s8,
             children: [
               for (final capability in multi.enabledCapabilities)
-                CapabilityChip(label: capability.label, selected: true),
+                CapabilityChip(
+                  label: capability.label,
+                  selected: true,
+                  color: capabilityColor(capability),
+                ),
             ],
           ),
           SizedBox(height: KrithaSpacing.s12),
@@ -374,21 +379,20 @@ class _CapabilitySlot extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final status = state.statusFor(capability);
     final assignment = state.assignments[capability];
+    final capColor = capabilityColor(capability);
     final icon = Container(
       width: 38,
       height: 38,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: KrithaColors.bgTertiary,
+        color: capColor.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(KrithaRadius.base),
-        border: Border.all(color: KrithaColors.borderSubtle),
+        border: Border.all(color: capColor.withValues(alpha: 0.35)),
       ),
       child: KrithaIcon(
         icon: capabilityIcon(capability),
         size: KrithaIcons.base,
-        color: status == ActiveAssignmentStatus.active
-            ? KrithaColors.success
-            : KrithaColors.textMuted,
+        color: capColor,
       ),
     );
     final details = Column(

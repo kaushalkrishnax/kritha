@@ -206,6 +206,11 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                         onTap: () => _stub(context, 'Plugins'),
                       ),
                       _ActionRow(
+                        icon: HugeIcons.strokeRoundedWrench01,
+                        label: 'Tools',
+                        onTap: () => _openWorkspace(context, '/tools'),
+                      ),
+                      _ActionRow(
                         icon: HugeIcons.strokeRoundedEllipsis,
                         label: 'More',
                         onTap: () => _stub(context, 'More'),

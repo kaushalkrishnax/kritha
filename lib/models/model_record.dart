@@ -44,6 +44,7 @@ class ModelRecord {
       suffix == null || suffix!.isEmpty ? externalModelId : '$externalModelId-$suffix';
 
   ModelRecord copyWith({
+    String? externalModelId,
     String? displayName,
     String? parentModelId,
     String? suffix,
@@ -56,7 +57,7 @@ class ModelRecord {
     return ModelRecord(
       id: id,
       providerId: providerId,
-      externalModelId: externalModelId,
+      externalModelId: externalModelId ?? this.externalModelId,
       displayName: displayName ?? this.displayName,
       parentModelId: parentModelId ?? this.parentModelId,
       suffix: suffix ?? this.suffix,

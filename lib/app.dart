@@ -1,18 +1,51 @@
-import 'package:flutter/services.dart';
-import 'package:material_ui/material_ui.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'dart:async';
 
-import 'core/router.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
 import 'core/providers.dart';
+import 'core/router.dart';
 import 'core/theme.dart';
+import 'features/intelligence/providers/providers.dart';
 import 'services/wake_word_controller.dart';
 import 'widgets/back_navigation.dart';
 
-class KrithaApp extends ConsumerWidget {
+class KrithaApp extends ConsumerStatefulWidget {
   const KrithaApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<KrithaApp> createState() => _KrithaAppState();
+}
+
+class _KrithaAppState extends ConsumerState<KrithaApp> {
+  late final AppLifecycleListener _lifecycleListener;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(() {
+      if (mounted) unawaited(ref.read(toolsSyncProvider.future));
+    });
+    _lifecycleListener = AppLifecycleListener(
+      onResume: () {
+        if (mounted) {
+          unawaited(
+            ref.read(toolEmbeddingServiceProvider).syncStaleOrMissingTools(),
+          );
+        }
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycleListener.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final preference = ref.watch(themePreferenceProvider);
     ref.watch(wakeWordCoordinatorProvider);
 

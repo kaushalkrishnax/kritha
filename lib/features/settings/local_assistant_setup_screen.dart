@@ -5,7 +5,6 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hugeicons/hugeicons.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:path_provider/path_provider.dart';
 
 import '../../core/providers.dart';
 import '../../core/theme.dart';
@@ -13,14 +12,15 @@ import '../../data/app_database.dart';
 import '../../models/model_record.dart';
 import '../../widgets/back_navigation.dart';
 import '../intelligence/models/task_registry.dart';
-import '../intelligence/tools/function_gemma_router.dart';
+import '../intelligence/providers/providers.dart';
+import '../intelligence/tools/tool_embedding_service.dart';
 import '../models/active/active_models.dart';
 import '../models/catalogue/catalogue_providers.dart';
 import '../models/model_record_store.dart';
 import '../models/widgets/workspace_header.dart';
 import 'widgets/settings_primitives.dart';
 
-// Dedicated Settings screen for installing/removing the locked Layer 2 FunctionGemma 270M bundle.
+// Dedicated Settings screen for installing or removing the system EmbeddingGemma bundle.
 class LocalAssistantSetupScreen extends ConsumerStatefulWidget {
   const LocalAssistantSetupScreen({super.key});
 
@@ -33,6 +33,7 @@ class _LocalAssistantSetupScreenState
     extends ConsumerState<LocalAssistantSetupScreen> {
   bool _loading = true;
   bool _downloading = false;
+  bool _useEmbeddingBeforeRegex = true;
   double? _progress;
   String? _error;
   String? _installedPath;
@@ -52,12 +53,12 @@ class _LocalAssistantSetupScreenState
   }
 
   Future<String> _targetFilePath() async {
-    final docs = await getApplicationDocumentsDirectory();
-    final sanitized = functionGemmaRouterModelId.replaceAll(
+    final docs = await ref.read(documentsPathProvider);
+    final sanitized = embeddingGemmaModelId.replaceAll(
       RegExp(r'[^a-zA-Z0-9._-]'),
       '_',
     );
-    return '${docs.path}/models/$sanitized/default/functiongemma-270m.litertlm';
+    return '$docs/models/$sanitized/default/$embeddingGemmaFileName';
   }
 
   Future<void> _refreshStatus() async {
@@ -67,10 +68,14 @@ class _LocalAssistantSetupScreenState
       final file = File(path);
       final exists = await file.exists();
       final size = exists ? await file.length() : null;
+      final useEmbeddingBeforeRegex = await ref
+          .read(databaseProvider)
+          .useEmbeddingBeforeRegex();
       if (!mounted) return;
       setState(() {
         _installedPath = exists ? path : null;
         _fileSizeBytes = size;
+        _useEmbeddingBeforeRegex = useEmbeddingBeforeRegex;
         _loading = false;
       });
     } on Object catch (error) {
@@ -80,6 +85,11 @@ class _LocalAssistantSetupScreenState
         _loading = false;
       });
     }
+  }
+
+  Future<void> _setUseEmbeddingBeforeRegex(bool value) async {
+    setState(() => _useEmbeddingBeforeRegex = value);
+    await ref.read(databaseProvider).setUseEmbeddingBeforeRegex(value);
   }
 
   Future<void> _downloadAndInstall() async {
@@ -97,22 +107,21 @@ class _LocalAssistantSetupScreenState
       final file = File(path);
       await file.parent.create(recursive: true);
 
-      // Resolve .litertlm file URL from Hugging Face Hub or fall back to standard path.
       String downloadUrl =
-          'https://huggingface.co/$functionGemmaRouterModelId/resolve/main/model.litertlm';
+          'https://huggingface.co/$embeddingGemmaModelId/resolve/main/$embeddingGemmaFileName';
       try {
         final details = await ref
             .read(modelCatalogueProvider)
-            .details(functionGemmaRouterModelId);
+            .details(embeddingGemmaModelId);
         for (final sibling in details.files) {
           if (sibling.path.toLowerCase().endsWith('.litertlm')) {
             downloadUrl =
-                'https://huggingface.co/$functionGemmaRouterModelId/resolve/main/${sibling.path}';
+                'https://huggingface.co/$embeddingGemmaModelId/resolve/main/${sibling.path}';
             break;
           }
         }
       } on Object {
-        // Use default model.litertlm URL if metadata lookup fails.
+        // Use default .litertlm URL when metadata lookup fails.
       }
 
       final dio = Dio();
@@ -133,30 +142,29 @@ class _LocalAssistantSetupScreenState
       final repository = ref.read(modelRepositoryProvider);
       await repository.saveModel(
         ModelRecord(
-          id: lockedFunctionGemmaModelId,
+          id: lockedEmbeddingGemmaModelId,
           providerId: localLitertlmProviderId,
-          externalModelId: functionGemmaRouterModelId,
-          displayName: 'FunctionGemma 270M (Layer 2 Router)',
+          externalModelId: embeddingGemmaModelId,
+          displayName: 'EmbeddingGemma',
           isSystemLocked: true,
           tasks: const [
             TaskDeclaration(
-              task: AiTaskId.textGeneration,
+              task: AiTaskId.embeddings,
               confidence: TaskMetadataConfidence.explicit,
               source: TaskMetadataSource.manual,
             ),
           ],
           metadata: const {
-            'layer': '2',
             'system_locked': true,
-            'repositoryId': functionGemmaRouterModelId,
+            'repositoryId': embeddingGemmaModelId,
           },
           createdAt: now,
           updatedAt: now,
         ),
         artifacts: [
           ModelArtifactRecord(
-            id: '$lockedFunctionGemmaModelId::weights',
-            modelId: lockedFunctionGemmaModelId,
+            id: '$lockedEmbeddingGemmaModelId::weights',
+            modelId: lockedEmbeddingGemmaModelId,
             externalPath: downloadUrl,
             kind: 'weights',
             sourceType: 'repository',
@@ -170,6 +178,8 @@ class _LocalAssistantSetupScreenState
         ],
       );
       ref.invalidate(activeModelsProvider);
+      // Index all enabled tools into sqlite-vec in the background without blocking UI.
+      unawaited(ref.read(toolEmbeddingServiceProvider).indexAllEnabledTools());
       if (!mounted) return;
       setState(() {
         _downloading = false;
@@ -193,7 +203,7 @@ class _LocalAssistantSetupScreenState
         await file.delete();
       }
       await ref.read(databaseProvider).deleteArtifactsForModel(
-        lockedFunctionGemmaModelId,
+        lockedEmbeddingGemmaModelId,
       );
       ref.invalidate(activeModelsProvider);
       if (!mounted) return;
@@ -241,14 +251,14 @@ class _LocalAssistantSetupScreenState
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    'FunctionGemma 270M (Layer 2)',
+                                    'EmbeddingGemma',
                                     style: TextStyle(
                                       fontSize: KrithaText.sizeBase,
                                       fontWeight: FontWeight.w600,
                                     ),
                                   ),
                                   Text(
-                                    functionGemmaRouterModelId,
+                                    embeddingGemmaModelId,
                                     style: TextStyle(
                                       fontSize: KrithaText.size2xs,
                                       color: KrithaColors.textMuted,
@@ -259,15 +269,6 @@ class _LocalAssistantSetupScreenState
                             ),
                           ],
                         ),
-                        SizedBox(height: KrithaSpacing.s12),
-                        Text(
-                          'On-device tool router for abstract intents and custom user tools. '
-                          'This system model is locked and its bundle can only be managed here.',
-                          style: TextStyle(
-                            fontSize: KrithaText.sizeSm,
-                            color: KrithaColors.textSecondary,
-                          ),
-                        ),
                         SizedBox(height: KrithaSpacing.s16),
                         if (_loading)
                           const LinearProgressIndicator()
@@ -276,7 +277,7 @@ class _LocalAssistantSetupScreenState
                           SizedBox(height: KrithaSpacing.s8),
                           Text(
                             _progress == null
-                                ? 'Downloading bundle...'
+                                ? 'Downloading...'
                                 : 'Downloading ${(_progress! * 100).toStringAsFixed(0)}%',
                             style: TextStyle(
                               fontSize: KrithaText.sizeXs,
@@ -303,7 +304,7 @@ class _LocalAssistantSetupScreenState
                               size: 16,
                               color: KrithaColors.error,
                             ),
-                            label: const Text('Delete Bundle File'),
+                            label: const Text('Delete'),
                           ),
                         ] else ...[
                           FilledButton.icon(
@@ -314,7 +315,7 @@ class _LocalAssistantSetupScreenState
                             ),
                             label: Text(
                               _error == null
-                                  ? 'Download & Install'
+                                  ? 'Download'
                                   : 'Retry Download',
                             ),
                           ),
@@ -329,6 +330,33 @@ class _LocalAssistantSetupScreenState
                             ),
                           ),
                         ],
+                        SizedBox(height: KrithaSpacing.s16),
+                        const Divider(height: 1),
+                        SizedBox(height: KrithaSpacing.s8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Use EmbeddingGemma before regex',
+                                style: TextStyle(
+                                  fontSize: KrithaText.sizeSm,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                            Switch(
+                              key: const ValueKey(
+                                'use-embedding-before-regex-switch',
+                              ),
+                              value: isInstalled
+                                  ? _useEmbeddingBeforeRegex
+                                  : true,
+                              onChanged: isInstalled
+                                  ? _setUseEmbeddingBeforeRegex
+                                  : null,
+                            ),
+                          ],
+                        ),
                       ],
                     ),
                   ),

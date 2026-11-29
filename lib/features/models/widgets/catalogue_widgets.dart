@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hugeicons/hugeicons.dart';
 
+import '../../../core/capability_colors.dart';
 import '../../../core/theme.dart';
 import '../../../widgets/skeleton.dart';
 import '../catalogue/catalogue_failure.dart';
@@ -521,6 +522,7 @@ class CapabilityFilterChips extends StatelessWidget {
             CatalogueFilterChip(
               label: item.$2,
               selected: selected == item.$1,
+              accentColor: item.$1 == null ? null : capabilityColor(item.$1!),
               onTap: () => onSelected(item.$1),
             ),
             SizedBox(width: KrithaSpacing.s8),
@@ -538,22 +540,27 @@ class CatalogueFilterChip extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.onRemove,
+    this.accentColor,
   });
 
   final String label;
   final bool selected;
   final VoidCallback onTap;
   final VoidCallback? onRemove;
+  final Color? accentColor;
 
   @override
   Widget build(BuildContext context) {
+    final accent = accentColor ?? KrithaColors.accentBlue;
     return Material(
-      color: selected ? KrithaColors.accentBlue : KrithaColors.bgSecondary,
+      color: selected
+          ? accent.withValues(alpha: 0.16)
+          : KrithaColors.bgSecondary,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(KrithaRadius.full),
         side: BorderSide(
           color: selected
-              ? KrithaColors.borderAccent
+              ? accent.withValues(alpha: 0.5)
               : KrithaColors.borderSubtle,
         ),
       ),

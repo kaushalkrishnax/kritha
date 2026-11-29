@@ -575,55 +575,7 @@ class ActiveModelsController extends AsyncNotifier<ActiveModelsState> {
     return record;
   }
 
-  // Forks a base model into a user-customizable variant with snapshotted settings.
-  Future<ModelRecord> createVariant({
-    required String baseModelId,
-    required String suffix,
-    AiGenerationOptions? options,
-    int? maxThinkingTokens,
-  }) async {
-    final repository = ref.read(modelRepositoryProvider);
-    final base = await repository.findById(baseModelId);
-    if (base == null || base.isVariant) {
-      throw const FormatException('Variants can only be created from a base model.');
-    }
-    if (base.isSystemLocked) {
-      throw const FormatException('System-locked models cannot have variants.');
-    }
-    final validatedSuffix = validateModelSuffix(suffix);
-    final baseSettings = await repository.settingsFor(baseModelId);
-    final now = DateTime.now();
-    final variantId = const Uuid().v4();
-    final variant = ModelRecord(
-      id: variantId,
-      providerId: base.providerId,
-      externalModelId: base.externalModelId,
-      displayName: '${base.displayName}-$validatedSuffix',
-      parentModelId: base.id,
-      suffix: validatedSuffix,
-      publisher: base.publisher,
-      metadata: base.metadata,
-      tasks: base.tasks,
-      createdAt: now,
-      updatedAt: now,
-    );
-    await repository.saveModel(variant);
-    await repository.saveSettings(
-      ModelSettingsRecord(
-        id: const Uuid().v4(),
-        modelId: variantId,
-        options: options ?? baseSettings?.options ?? const AiGenerationOptions(),
-        maxThinkingTokens: maxThinkingTokens ?? baseSettings?.maxThinkingTokens,
-        updatedAt: now,
-      ),
-    );
-    if (ref.mounted) {
-      state = AsyncData(await _load());
-    }
-    return variant;
-  }
-
-  // Deletes a non-locked base model or variant (removing only variant-owned files).
+  // Deletes a non-locked model (removing only variant-owned files if present).
   Future<void> deleteModelRecord(String modelId) async {
     final repository = ref.read(modelRepositoryProvider);
     final model = await repository.findById(modelId);

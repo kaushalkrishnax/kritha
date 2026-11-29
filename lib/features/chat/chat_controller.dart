@@ -586,14 +586,12 @@ class ChatController extends AsyncNotifier<ChatState> {
           .read(personalizationProvider.notifier)
           .readSettings();
       if (generation != _generation) return;
-      await ref.read(customToolsSyncProvider.future);
+      await ref.read(toolsSyncProvider.future);
       if (generation != _generation) return;
-      final toolRegistry = ref.read(toolRegistryProvider);
       final request = _contextBuilder.build(
         messages,
         modelId: targetModelId,
         inputs: prepared.inputs,
-        tools: toolRegistry.definitionsForTask(AiTaskId.textGeneration),
         toolChoice: ToolChoiceMode.auto,
         metadata: prepared.inputs.isNotEmpty
             ? const {'multimodal_route': 'active'}

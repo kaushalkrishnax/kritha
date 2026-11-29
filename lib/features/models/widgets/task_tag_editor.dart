@@ -2,8 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hugeicons/hugeicons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/capability_colors.dart';
 import '../../../core/theme.dart';
 import '../../../widgets/create_popup.dart';
+import '../../../widgets/kritha_form_field.dart';
 import '../../intelligence/models/task_registry.dart';
 import '../setup/action_preferences.dart';
 
@@ -120,24 +122,31 @@ class _TaskTagEditorState extends State<TaskTagEditor> {
                 InputChip(
                   label: Text(
                     task.displayName,
-                    style: TextStyle(fontSize: KrithaText.sizeXs),
+                    style: TextStyle(
+                      fontSize: KrithaText.sizeXs,
+                      fontWeight: FontWeight.w600,
+                      color: taskColor(task),
+                    ),
+                  ),
+                  backgroundColor: taskColor(task).withValues(alpha: 0.12),
+                  side: BorderSide(
+                    color: taskColor(task).withValues(alpha: 0.45),
                   ),
                   deleteIcon: KrithaIcon(
                     icon: HugeIcons.strokeRoundedX,
                     size: 14,
-                    color: KrithaColors.textSecondary,
+                    color: taskColor(task),
                   ),
                   onDeleted: () => _removeTask(task),
                 ),
             ],
           ),
         SizedBox(height: KrithaSpacing.s8),
-        TextField(
+        KrithaFormField(
+          label: 'Add task tag (e.g. textGeneration)',
           controller: _inputController,
-          decoration: InputDecoration(
-            hintText: 'Type task tag and press Space (e.g. textGeneration)',
-            errorText: _errorText,
-          ),
+          errorText: _errorText,
+          textInputAction: TextInputAction.done,
           onChanged: (value) {
             if (value.endsWith(' ')) {
               _commitRaw(value);
@@ -155,7 +164,15 @@ class _TaskTagEditorState extends State<TaskTagEditor> {
                 ActionChip(
                   label: Text(
                     '+ ${task.displayName}',
-                    style: TextStyle(fontSize: KrithaText.size2xs),
+                    style: TextStyle(
+                      fontSize: KrithaText.size2xs,
+                      fontWeight: FontWeight.w500,
+                      color: taskColor(task),
+                    ),
+                  ),
+                  backgroundColor: taskColor(task).withValues(alpha: 0.08),
+                  side: BorderSide(
+                    color: taskColor(task).withValues(alpha: 0.3),
                   ),
                   onPressed: () => _addTask(task),
                 ),

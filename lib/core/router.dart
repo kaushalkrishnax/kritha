@@ -12,6 +12,7 @@ import '../features/overlay/kritha_overlay_screen.dart';
 import '../features/providers/providers_screen.dart';
 import '../features/settings/local_assistant_setup_screen.dart';
 import '../features/settings/settings_screen.dart';
+import '../features/tools/tools_management_screen.dart';
 import 'providers.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -83,6 +84,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/settings/local-assistant',
         builder: (context, state) => const LocalAssistantSetupScreen(),
+      ),
+      GoRoute(
+        path: '/tools',
+        builder: (context, state) => const ToolsManagementScreen(),
       ),
       GoRoute(
         path: '/overlay',

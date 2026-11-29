@@ -58,7 +58,7 @@ class SettingsScreen extends ConsumerWidget {
                             icon: HugeIcons.strokeRoundedCpu,
                             label: 'Local Assistant Setup',
                             description:
-                                'Download or manage the on-device FunctionGemma 270M Layer 2 router.',
+                                'Download or manage the on-device EmbeddingGemma model.',
                             onTap: () => context.push('/settings/local-assistant'),
                           ),
                           const SettingsRowDivider(),
