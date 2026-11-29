@@ -16,7 +16,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$AiMessage {
 
- AiRole get role; String get text; List<ToolCall> get toolCalls; List<ToolResult> get toolResults;
+ AiRole get role; String get text; List<ToolCall> get toolCalls; List<ToolResult> get toolResults; Map<String, dynamic> get providerMetadata;
 /// Create a copy of AiMessage
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -30,20 +30,20 @@ $AiMessageCopyWith<AiMessage> get copyWith => _$AiMessageCopyWithImpl<AiMessage>
 @override
 bool operator ==(Object other) {
   final _this = this as AiMessage;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is AiMessage&&(identical(other.role, _this.role) || other.role == _this.role)&&(identical(other.text, _this.text) || other.text == _this.text)&&const DeepCollectionEquality().equals(other.toolCalls, _this.toolCalls)&&const DeepCollectionEquality().equals(other.toolResults, _this.toolResults));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is AiMessage&&(identical(other.role, _this.role) || other.role == _this.role)&&(identical(other.text, _this.text) || other.text == _this.text)&&const DeepCollectionEquality().equals(other.toolCalls, _this.toolCalls)&&const DeepCollectionEquality().equals(other.toolResults, _this.toolResults)&&const DeepCollectionEquality().equals(other.providerMetadata, _this.providerMetadata));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as AiMessage;
-  return Object.hash(runtimeType,_this.role,_this.text,const DeepCollectionEquality().hash(_this.toolCalls),const DeepCollectionEquality().hash(_this.toolResults));
+  return Object.hash(runtimeType,_this.role,_this.text,const DeepCollectionEquality().hash(_this.toolCalls),const DeepCollectionEquality().hash(_this.toolResults),const DeepCollectionEquality().hash(_this.providerMetadata));
 }
 
 @override
 String toString() {
   final _this = this as AiMessage;
-  return 'AiMessage(role: ${_this.role}, text: ${_this.text}, toolCalls: ${_this.toolCalls}, toolResults: ${_this.toolResults})';
+  return 'AiMessage(role: ${_this.role}, text: ${_this.text}, toolCalls: ${_this.toolCalls}, toolResults: ${_this.toolResults}, providerMetadata: ${_this.providerMetadata})';
 }
 
 
@@ -54,7 +54,7 @@ abstract mixin class $AiMessageCopyWith<$Res>  {
   factory $AiMessageCopyWith(AiMessage value, $Res Function(AiMessage) _then) = _$AiMessageCopyWithImpl;
 @useResult
 $Res call({
- AiRole role, String text, List<ToolCall> toolCalls, List<ToolResult> toolResults
+ AiRole role, String text, List<ToolCall> toolCalls, List<ToolResult> toolResults, Map<String, dynamic> providerMetadata
 });
 
 
@@ -71,13 +71,14 @@ class _$AiMessageCopyWithImpl<$Res>
 
 /// Create a copy of AiMessage
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? role = null,Object? text = null,Object? toolCalls = null,Object? toolResults = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? role = null,Object? text = null,Object? toolCalls = null,Object? toolResults = null,Object? providerMetadata = null,}) {
   return _then(AiMessage(
 role: null == role ? _self.role : role // ignore: cast_nullable_to_non_nullable
 as AiRole,text: null == text ? _self.text : text // ignore: cast_nullable_to_non_nullable
 as String,toolCalls: null == toolCalls ? _self.toolCalls : toolCalls // ignore: cast_nullable_to_non_nullable
 as List<ToolCall>,toolResults: null == toolResults ? _self.toolResults : toolResults // ignore: cast_nullable_to_non_nullable
-as List<ToolResult>,
+as List<ToolResult>,providerMetadata: null == providerMetadata ? _self.providerMetadata : providerMetadata // ignore: cast_nullable_to_non_nullable
+as Map<String, dynamic>,
   ));
 }
 
@@ -162,10 +163,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( AiRole role,  String text,  List<ToolCall> toolCalls,  List<ToolResult> toolResults)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( AiRole role,  String text,  List<ToolCall> toolCalls,  List<ToolResult> toolResults,  Map<String, dynamic> providerMetadata)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _AiMessage() when $default != null:
-return $default(_that.role,_that.text,_that.toolCalls,_that.toolResults);case _:
+return $default(_that.role,_that.text,_that.toolCalls,_that.toolResults,_that.providerMetadata);case _:
   return orElse();
 
 }
@@ -183,10 +184,10 @@ return $default(_that.role,_that.text,_that.toolCalls,_that.toolResults);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( AiRole role,  String text,  List<ToolCall> toolCalls,  List<ToolResult> toolResults)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( AiRole role,  String text,  List<ToolCall> toolCalls,  List<ToolResult> toolResults,  Map<String, dynamic> providerMetadata)  $default,) {final _that = this;
 switch (_that) {
 case _AiMessage():
-return $default(_that.role,_that.text,_that.toolCalls,_that.toolResults);case _:
+return $default(_that.role,_that.text,_that.toolCalls,_that.toolResults,_that.providerMetadata);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -203,10 +204,10 @@ return $default(_that.role,_that.text,_that.toolCalls,_that.toolResults);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( AiRole role,  String text,  List<ToolCall> toolCalls,  List<ToolResult> toolResults)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( AiRole role,  String text,  List<ToolCall> toolCalls,  List<ToolResult> toolResults,  Map<String, dynamic> providerMetadata)?  $default,) {final _that = this;
 switch (_that) {
 case _AiMessage() when $default != null:
-return $default(_that.role,_that.text,_that.toolCalls,_that.toolResults);case _:
+return $default(_that.role,_that.text,_that.toolCalls,_that.toolResults,_that.providerMetadata);case _:
   return null;
 
 }
@@ -218,7 +219,7 @@ return $default(_that.role,_that.text,_that.toolCalls,_that.toolResults);case _:
 @JsonSerializable()
 
 class _AiMessage implements AiMessage {
-  const _AiMessage({required this.role, this.text = '',  List<ToolCall> toolCalls = const <ToolCall>[],  List<ToolResult> toolResults = const <ToolResult>[]}): _toolCalls = toolCalls,_toolResults = toolResults;
+  const _AiMessage({required this.role, this.text = '',  List<ToolCall> toolCalls = const <ToolCall>[],  List<ToolResult> toolResults = const <ToolResult>[],  Map<String, dynamic> providerMetadata = const <String, dynamic>{}}): _toolCalls = toolCalls,_toolResults = toolResults,_providerMetadata = providerMetadata;
   factory _AiMessage.fromJson(Map<String, dynamic> json) => _$AiMessageFromJson(json);
 
 @override final  AiRole role;
@@ -237,6 +238,13 @@ class _AiMessage implements AiMessage {
   return EqualUnmodifiableListView(_toolResults);
 }
 
+ final  Map<String, dynamic> _providerMetadata;
+@override@JsonKey() Map<String, dynamic> get providerMetadata {
+  if (_providerMetadata is EqualUnmodifiableMapView) return _providerMetadata;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableMapView(_providerMetadata);
+}
+
 
 /// Create a copy of AiMessage
 /// with the given fields replaced by the non-null parameter values.
@@ -251,18 +259,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _AiMessage&&(identical(other.role, role) || other.role == role)&&(identical(other.text, text) || other.text == text)&&const DeepCollectionEquality().equals(other.toolCalls, _toolCalls)&&const DeepCollectionEquality().equals(other.toolResults, _toolResults));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _AiMessage&&(identical(other.role, role) || other.role == role)&&(identical(other.text, text) || other.text == text)&&const DeepCollectionEquality().equals(other.toolCalls, _toolCalls)&&const DeepCollectionEquality().equals(other.toolResults, _toolResults)&&const DeepCollectionEquality().equals(other.providerMetadata, _providerMetadata));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,role,text,const DeepCollectionEquality().hash(_toolCalls),const DeepCollectionEquality().hash(_toolResults));
+    return Object.hash(runtimeType,role,text,const DeepCollectionEquality().hash(_toolCalls),const DeepCollectionEquality().hash(_toolResults),const DeepCollectionEquality().hash(_providerMetadata));
 }
 
 @override
 String toString() {
-    return 'AiMessage(role: $role, text: $text, toolCalls: $toolCalls, toolResults: $toolResults)';
+    return 'AiMessage(role: $role, text: $text, toolCalls: $toolCalls, toolResults: $toolResults, providerMetadata: $providerMetadata)';
 }
 
 
@@ -273,7 +281,7 @@ abstract mixin class _$AiMessageCopyWith<$Res> implements $AiMessageCopyWith<$Re
   factory _$AiMessageCopyWith(_AiMessage value, $Res Function(_AiMessage) _then) = __$AiMessageCopyWithImpl;
 @override @useResult
 $Res call({
- AiRole role, String text, List<ToolCall> toolCalls, List<ToolResult> toolResults
+ AiRole role, String text, List<ToolCall> toolCalls, List<ToolResult> toolResults, Map<String, dynamic> providerMetadata
 });
 
 
@@ -290,13 +298,14 @@ class __$AiMessageCopyWithImpl<$Res>
 
 /// Create a copy of AiMessage
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? role = null,Object? text = null,Object? toolCalls = null,Object? toolResults = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? role = null,Object? text = null,Object? toolCalls = null,Object? toolResults = null,Object? providerMetadata = null,}) {
   return _then(_AiMessage(
 role: null == role ? _self.role : role // ignore: cast_nullable_to_non_nullable
 as AiRole,text: null == text ? _self.text : text // ignore: cast_nullable_to_non_nullable
 as String,toolCalls: null == toolCalls ? _self._toolCalls : toolCalls // ignore: cast_nullable_to_non_nullable
 as List<ToolCall>,toolResults: null == toolResults ? _self._toolResults : toolResults // ignore: cast_nullable_to_non_nullable
-as List<ToolResult>,
+as List<ToolResult>,providerMetadata: null == providerMetadata ? _self._providerMetadata : providerMetadata // ignore: cast_nullable_to_non_nullable
+as Map<String, dynamic>,
   ));
 }
 

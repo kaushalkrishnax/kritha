@@ -298,7 +298,7 @@ as Map<String, dynamic>,
 /// @nodoc
 mixin _$ToolCall {
 
- String? get id; String get name; Map<String, dynamic> get arguments;
+ String? get id; String get name; Map<String, dynamic> get arguments; String? get thoughtSignature; Map<String, dynamic>? get providerMetadata;
 /// Create a copy of ToolCall
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -312,20 +312,20 @@ $ToolCallCopyWith<ToolCall> get copyWith => _$ToolCallCopyWithImpl<ToolCall>(thi
 @override
 bool operator ==(Object other) {
   final _this = this as ToolCall;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is ToolCall&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.name, _this.name) || other.name == _this.name)&&const DeepCollectionEquality().equals(other.arguments, _this.arguments));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ToolCall&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.name, _this.name) || other.name == _this.name)&&const DeepCollectionEquality().equals(other.arguments, _this.arguments)&&(identical(other.thoughtSignature, _this.thoughtSignature) || other.thoughtSignature == _this.thoughtSignature)&&const DeepCollectionEquality().equals(other.providerMetadata, _this.providerMetadata));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as ToolCall;
-  return Object.hash(runtimeType,_this.id,_this.name,const DeepCollectionEquality().hash(_this.arguments));
+  return Object.hash(runtimeType,_this.id,_this.name,const DeepCollectionEquality().hash(_this.arguments),_this.thoughtSignature,const DeepCollectionEquality().hash(_this.providerMetadata));
 }
 
 @override
 String toString() {
   final _this = this as ToolCall;
-  return 'ToolCall(id: ${_this.id}, name: ${_this.name}, arguments: ${_this.arguments})';
+  return 'ToolCall(id: ${_this.id}, name: ${_this.name}, arguments: ${_this.arguments}, thoughtSignature: ${_this.thoughtSignature}, providerMetadata: ${_this.providerMetadata})';
 }
 
 
@@ -336,7 +336,7 @@ abstract mixin class $ToolCallCopyWith<$Res>  {
   factory $ToolCallCopyWith(ToolCall value, $Res Function(ToolCall) _then) = _$ToolCallCopyWithImpl;
 @useResult
 $Res call({
- String? id, String name, Map<String, dynamic> arguments
+ String? id, String name, Map<String, dynamic> arguments, String? thoughtSignature, Map<String, dynamic>? providerMetadata
 });
 
 
@@ -353,12 +353,14 @@ class _$ToolCallCopyWithImpl<$Res>
 
 /// Create a copy of ToolCall
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = freezed,Object? name = null,Object? arguments = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = freezed,Object? name = null,Object? arguments = null,Object? thoughtSignature = freezed,Object? providerMetadata = freezed,}) {
   return _then(ToolCall(
 id: freezed == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String?,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
 as String,arguments: null == arguments ? _self.arguments : arguments // ignore: cast_nullable_to_non_nullable
-as Map<String, dynamic>,
+as Map<String, dynamic>,thoughtSignature: freezed == thoughtSignature ? _self.thoughtSignature : thoughtSignature // ignore: cast_nullable_to_non_nullable
+as String?,providerMetadata: freezed == providerMetadata ? _self.providerMetadata : providerMetadata // ignore: cast_nullable_to_non_nullable
+as Map<String, dynamic>?,
   ));
 }
 
@@ -443,10 +445,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String? id,  String name,  Map<String, dynamic> arguments)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String? id,  String name,  Map<String, dynamic> arguments,  String? thoughtSignature,  Map<String, dynamic>? providerMetadata)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _ToolCall() when $default != null:
-return $default(_that.id,_that.name,_that.arguments);case _:
+return $default(_that.id,_that.name,_that.arguments,_that.thoughtSignature,_that.providerMetadata);case _:
   return orElse();
 
 }
@@ -464,10 +466,10 @@ return $default(_that.id,_that.name,_that.arguments);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String? id,  String name,  Map<String, dynamic> arguments)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String? id,  String name,  Map<String, dynamic> arguments,  String? thoughtSignature,  Map<String, dynamic>? providerMetadata)  $default,) {final _that = this;
 switch (_that) {
 case _ToolCall():
-return $default(_that.id,_that.name,_that.arguments);case _:
+return $default(_that.id,_that.name,_that.arguments,_that.thoughtSignature,_that.providerMetadata);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -484,10 +486,10 @@ return $default(_that.id,_that.name,_that.arguments);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String? id,  String name,  Map<String, dynamic> arguments)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String? id,  String name,  Map<String, dynamic> arguments,  String? thoughtSignature,  Map<String, dynamic>? providerMetadata)?  $default,) {final _that = this;
 switch (_that) {
 case _ToolCall() when $default != null:
-return $default(_that.id,_that.name,_that.arguments);case _:
+return $default(_that.id,_that.name,_that.arguments,_that.thoughtSignature,_that.providerMetadata);case _:
   return null;
 
 }
@@ -499,7 +501,7 @@ return $default(_that.id,_that.name,_that.arguments);case _:
 @JsonSerializable()
 
 class _ToolCall implements ToolCall {
-  const _ToolCall({this.id, required this.name,  Map<String, dynamic> arguments = const <String, dynamic>{}}): _arguments = arguments;
+  const _ToolCall({this.id, required this.name,  Map<String, dynamic> arguments = const <String, dynamic>{}, this.thoughtSignature,  Map<String, dynamic>? providerMetadata}): _arguments = arguments,_providerMetadata = providerMetadata;
   factory _ToolCall.fromJson(Map<String, dynamic> json) => _$ToolCallFromJson(json);
 
 @override final  String? id;
@@ -509,6 +511,16 @@ class _ToolCall implements ToolCall {
   if (_arguments is EqualUnmodifiableMapView) return _arguments;
   // ignore: implicit_dynamic_type
   return EqualUnmodifiableMapView(_arguments);
+}
+
+@override final  String? thoughtSignature;
+ final  Map<String, dynamic>? _providerMetadata;
+@override Map<String, dynamic>? get providerMetadata {
+  final value = _providerMetadata;
+  if (value == null) return null;
+  if (_providerMetadata is EqualUnmodifiableMapView) return _providerMetadata;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableMapView(value);
 }
 
 
@@ -525,18 +537,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _ToolCall&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&const DeepCollectionEquality().equals(other.arguments, _arguments));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _ToolCall&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&const DeepCollectionEquality().equals(other.arguments, _arguments)&&(identical(other.thoughtSignature, thoughtSignature) || other.thoughtSignature == thoughtSignature)&&const DeepCollectionEquality().equals(other.providerMetadata, _providerMetadata));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,id,name,const DeepCollectionEquality().hash(_arguments));
+    return Object.hash(runtimeType,id,name,const DeepCollectionEquality().hash(_arguments),thoughtSignature,const DeepCollectionEquality().hash(_providerMetadata));
 }
 
 @override
 String toString() {
-    return 'ToolCall(id: $id, name: $name, arguments: $arguments)';
+    return 'ToolCall(id: $id, name: $name, arguments: $arguments, thoughtSignature: $thoughtSignature, providerMetadata: $providerMetadata)';
 }
 
 
@@ -547,7 +559,7 @@ abstract mixin class _$ToolCallCopyWith<$Res> implements $ToolCallCopyWith<$Res>
   factory _$ToolCallCopyWith(_ToolCall value, $Res Function(_ToolCall) _then) = __$ToolCallCopyWithImpl;
 @override @useResult
 $Res call({
- String? id, String name, Map<String, dynamic> arguments
+ String? id, String name, Map<String, dynamic> arguments, String? thoughtSignature, Map<String, dynamic>? providerMetadata
 });
 
 
@@ -564,12 +576,14 @@ class __$ToolCallCopyWithImpl<$Res>
 
 /// Create a copy of ToolCall
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = freezed,Object? name = null,Object? arguments = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = freezed,Object? name = null,Object? arguments = null,Object? thoughtSignature = freezed,Object? providerMetadata = freezed,}) {
   return _then(_ToolCall(
 id: freezed == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String?,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
 as String,arguments: null == arguments ? _self._arguments : arguments // ignore: cast_nullable_to_non_nullable
-as Map<String, dynamic>,
+as Map<String, dynamic>,thoughtSignature: freezed == thoughtSignature ? _self.thoughtSignature : thoughtSignature // ignore: cast_nullable_to_non_nullable
+as String?,providerMetadata: freezed == providerMetadata ? _self._providerMetadata : providerMetadata // ignore: cast_nullable_to_non_nullable
+as Map<String, dynamic>?,
   ));
 }
 

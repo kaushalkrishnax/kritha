@@ -19,6 +19,9 @@ _AiMessage _$AiMessageFromJson(Map<String, dynamic> json) => _AiMessage(
           ?.map((e) => ToolResult.fromJson(e as Map<String, dynamic>))
           .toList() ??
       const <ToolResult>[],
+  providerMetadata:
+      json['providerMetadata'] as Map<String, dynamic>? ??
+      const <String, dynamic>{},
 );
 
 Map<String, dynamic> _$AiMessageToJson(_AiMessage instance) =>
@@ -27,6 +30,7 @@ Map<String, dynamic> _$AiMessageToJson(_AiMessage instance) =>
       'text': instance.text,
       'toolCalls': instance.toolCalls,
       'toolResults': instance.toolResults,
+      'providerMetadata': instance.providerMetadata,
     };
 
 const _$AiRoleEnumMap = {

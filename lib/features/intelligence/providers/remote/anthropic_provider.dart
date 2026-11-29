@@ -1,10 +1,11 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:convert';
 
+import 'package:anthropic_sdk_dart/anthropic_sdk_dart.dart' as ant;
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import '../../inference_provider.dart';
 import '../../intelligence_exception.dart';
 import '../../models/ai_input.dart';
 import '../../models/ai_request.dart';
@@ -13,35 +14,31 @@ import '../../models/model_capabilities.dart';
 import '../../models/task_registry.dart';
 import '../../models/tool_models.dart';
 import '../../request_validation.dart';
-import '../../inference_provider.dart';
 import 'remote_http.dart';
 
-/// Adapter for the Anthropic Messages API.
-class AnthropicProvider
-    with ToolCallingAdapter
-    implements InferenceProvider {
+// Adapter for Anthropic Messages API using the typed anthropic_sdk_dart SDK.
+class AnthropicProvider with ToolCallingAdapter implements InferenceProvider {
   static const providerAlias = 'anthropic';
+  static const _defaultBaseUrl = 'https://api.anthropic.com';
+  static const _defaultMaxTokens = 4096;
 
   AnthropicProvider({
     required this.config,
     required this.clientFactory,
     this.requestTimeout = const Duration(seconds: 60),
-    this.defaultMaxTokens = 4096,
   });
 
   @override
   final ProviderConfig config;
   final http.Client Function() clientFactory;
   final Duration requestTimeout;
-  final int defaultMaxTokens;
 
   @override
   String get alias => config.alias;
 
-  
-
-  final ValueNotifier<EngineLifecycle> _lifecycle =
-      ValueNotifier(const EngineLifecycle.ready());
+  final ValueNotifier<EngineLifecycle> _lifecycle = ValueNotifier(
+    const EngineLifecycle.ready(),
+  );
   bool _disposed = false;
 
   @override
@@ -50,24 +47,32 @@ class AnthropicProvider
   @override
   bool get isInitialized => _lifecycle.value.isReady;
 
-  Uri _messagesUri() {
-    final base = stripTrailingSlashes(config.baseUrl ?? '');
-    final normalized = base.endsWith('/v1') ? base : '$base/v1';
-    return remoteUri(normalized, '/messages');
+  String _baseUrl() {
+    var base = stripTrailingSlashes(config.baseUrl ?? _defaultBaseUrl);
+    if (base.isEmpty) return _defaultBaseUrl;
+    if (base.endsWith('/v1')) {
+      base = base.substring(0, base.length - 3);
+    }
+    return base;
+  }
+
+  ant.AnthropicClient _createClient(String credential) {
+    return ant.AnthropicClient(
+      config: ant.AnthropicConfig(
+        baseUrl: _baseUrl(),
+        authProvider: ant.ApiKeyProvider(credential),
+        apiVersion: ant.AnthropicConfig.legacyApiVersion,
+        timeout: requestTimeout,
+      ),
+      httpClient: clientFactory(),
+    );
   }
 
   @override
   Future<void> initialize() async {
     _ensureNotDisposed();
     if (_lifecycle.value.isReady) return;
-    if (config.apiKey == null || config.apiKey!.trim().isEmpty) {
-      _publishFailure('No API key is saved for ${config.alias}.');
-      throw ProviderUnavailableException(
-        'No API key is saved for ${config.alias}.',
-        providerId: alias,
-      );
-    }
-    final uri = Uri.tryParse(config.baseUrl ?? '');
+    final uri = Uri.tryParse(_baseUrl());
     if (uri == null || uri.host.isEmpty) {
       _publishFailure('The provider endpoint is not a valid HTTP URL.');
       throw ProviderUnavailableException(
@@ -90,22 +95,23 @@ class AnthropicProvider
         providerId: alias,
       );
     }
-    final client = clientFactory();
+    final client = _createClient(credential);
     final stopwatch = Stopwatch()..start();
     try {
-      final decoded = await postJson(
-        client,
-        _messagesUri(),
-        headers: anthropicHeaders(credential),
-        body: _body(request, model),
+      final message = await client.messages.create(
+        _buildRequest(request, model),
       );
       stopwatch.stop();
+      final thinkingBlocks = _extractThinkingBlocks(message);
       return AiResponse(
-        text: _textFromResponse(decoded),
+        text: message.text,
         modelId: model.id,
         latency: stopwatch.elapsed,
-        toolCalls: parseToolCalls(decoded),
-        metadata: _usageMetadata(decoded),
+        toolCalls: _callsFromMessage(message),
+        metadata: _usageMetadata(message),
+        providerMetadata: thinkingBlocks.isEmpty
+            ? const {}
+            : {'anthropic_thinking_blocks': thinkingBlocks},
       );
     } on Object catch (error, stackTrace) {
       stopwatch.stop();
@@ -127,86 +133,91 @@ class AnthropicProvider
         providerId: alias,
       );
     }
-    final client = clientFactory();
+    final client = _createClient(credential);
     final stopwatch = Stopwatch()..start();
     final buffer = StringBuffer();
     final pendingBlocks = <int, _PendingAnthropicToolUse>{};
+    final pendingThinking = <int, _PendingAnthropicThinkingBlock>{};
     final completedCalls = <ToolCall>[];
+    final completedThinking = <Map<String, dynamic>>[];
     try {
-      await for (final event in streamJson(
-        client,
-        _messagesUri(),
-        headers: anthropicHeaders(credential, stream: true),
-        body: _body(request, model, stream: true),
+      await for (final event in client.messages.createStream(
+        _buildRequest(request, model),
       )) {
-        final type = event['type'];
-        if (type == 'error') {
-          throw InferenceFailedException(
-            _errorMessage(event) ?? 'The provider stream failed.',
-            providerId: alias,
-          );
-        }
-        if (type == 'content_block_start') {
-          final index = event['index'] is num
-              ? (event['index'] as num).toInt()
-              : 0;
-          final block = event['content_block'];
-          if (block is Map && block['type'] == 'tool_use') {
-            final name = block['name'];
-            if (name is String && name.isNotEmpty) {
+        switch (event) {
+          case ant.ErrorEvent(:final message):
+            throw InferenceFailedException(
+              message,
+              providerId: alias,
+            );
+          case ant.ContentBlockStartEvent(:final index, :final contentBlock):
+            if (contentBlock is ant.ToolUseBlock) {
               pendingBlocks[index] = _PendingAnthropicToolUse(
-                id: block['id'] is String ? block['id'] as String : null,
-                name: name,
-                initialInput: block['input'] is Map
-                    ? decodeToolArguments(block['input'])
-                    : null,
+                id: contentBlock.id,
+                name: contentBlock.name,
+                initialInput: contentBlock.input,
+              );
+            } else if (contentBlock is ant.ThinkingBlock) {
+              pendingThinking[index] = _PendingAnthropicThinkingBlock(
+                type: 'thinking',
+                initialThinking: contentBlock.thinking,
+                initialSignature: contentBlock.signature,
+              );
+            } else if (contentBlock is ant.RedactedThinkingBlock) {
+              completedThinking.add({
+                'type': 'redacted_thinking',
+                'data': contentBlock.data,
+              });
+            }
+          case ant.ContentBlockStopEvent(:final index):
+            final pending = pendingBlocks.remove(index);
+            if (pending != null) {
+              completedCalls.add(pending.build());
+            }
+            final thinking = pendingThinking.remove(index);
+            if (thinking != null) {
+              completedThinking.add(thinking.build());
+            }
+          case ant.ContentBlockDeltaEvent(:final index, :final delta):
+            if (delta is ant.InputJsonDelta) {
+              if (delta.partialJson.isNotEmpty) {
+                pendingBlocks[index]?.inputJson.write(delta.partialJson);
+              }
+            } else if (delta is ant.ThinkingDelta) {
+              if (delta.thinking.isNotEmpty) {
+                pendingThinking[index]?.thinking.write(delta.thinking);
+              }
+            } else if (delta is ant.SignatureDelta) {
+              if (delta.signature.isNotEmpty) {
+                pendingThinking[index]?.signature.write(delta.signature);
+              }
+            } else if (delta is ant.TextDelta && delta.text.isNotEmpty) {
+              buffer.write(delta.text);
+              yield AiResponse(
+                text: buffer.toString(),
+                modelId: model.id,
+                latency: stopwatch.elapsed,
               );
             }
-          }
-          continue;
+          default:
+            break;
         }
-        if (type == 'content_block_stop') {
-          final index = event['index'] is num
-              ? (event['index'] as num).toInt()
-              : 0;
-          final pending = pendingBlocks.remove(index);
-          if (pending != null) {
-            completedCalls.add(pending.build());
-          }
-          continue;
-        }
-        if (type != 'content_block_delta') continue;
-        final delta = event['delta'];
-        if (delta is! Map) continue;
-        if (delta['type'] == 'input_json_delta') {
-          final index = event['index'] is num
-              ? (event['index'] as num).toInt()
-              : 0;
-          final partial = delta['partial_json'];
-          if (partial is String && partial.isNotEmpty) {
-            pendingBlocks[index]?.inputJson.write(partial);
-          }
-          continue;
-        }
-        if (delta['text'] is! String) continue;
-        final text = delta['text'] as String;
-        if (text.isEmpty) continue;
-        buffer.write(text);
-        yield AiResponse(
-          text: buffer.toString(),
-          modelId: model.id,
-          latency: stopwatch.elapsed,
-        );
       }
       for (final pending in pendingBlocks.values) {
         completedCalls.add(pending.build());
       }
-      if (completedCalls.isNotEmpty) {
+      for (final thinking in pendingThinking.values) {
+        completedThinking.add(thinking.build());
+      }
+      if (completedCalls.isNotEmpty || completedThinking.isNotEmpty) {
         yield AiResponse(
           text: buffer.toString(),
           modelId: model.id,
           latency: stopwatch.elapsed,
           toolCalls: completedCalls,
+          providerMetadata: completedThinking.isEmpty
+              ? const {}
+              : {'anthropic_thinking_blocks': completedThinking},
         );
       }
     } on Object catch (error, stackTrace) {
@@ -220,22 +231,12 @@ class AnthropicProvider
   @override
   Future<List<DiscoveredModel>> discoverModels() async {
     await initialize();
-    final client = clientFactory();
-    final credential = config.apiKey?.trim();
+    final credential = config.apiKey?.trim() ?? '';
+    final client = _createClient(credential);
     try {
-      final base = stripTrailingSlashes(config.baseUrl ?? '');
-      final response = await client
-          .get(remoteUri(base, '/models'), headers: anthropicHeaders(credential))
-          .timeout(requestTimeout);
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw StateError(
-          'Anthropic model discovery returned HTTP ${response.statusCode}.',
-        );
-      }
-      final decoded = jsonDecode(response.body);
-      final rows = _listRows(decoded);
+      final response = await client.models.list();
       return [
-        for (final row in rows) ..._normalize(row),
+        for (final row in response.data) ..._normalizeSdkModel(row),
       ];
     } finally {
       client.close();
@@ -246,33 +247,23 @@ class AnthropicProvider
   Future<ProviderTestResult> test() async {
     try {
       await initialize();
-      final client = clientFactory();
-      final credential = config.apiKey?.trim();
+      final credential = config.apiKey?.trim() ?? '';
+      final client = _createClient(credential);
       try {
-        final base = stripTrailingSlashes(config.baseUrl ?? '');
-        final response = await client
-            .get(
-              remoteUri(base, '/models'),
-              headers: anthropicHeaders(credential),
-            )
-            .timeout(requestTimeout);
-        if (response.statusCode >= 200 && response.statusCode < 300) {
-          return const ProviderTestResult(
-            ok: true,
-            message: 'Anthropic endpoint is reachable.',
-          );
-        }
-        return ProviderTestResult(
-          ok: false,
-          message: 'The endpoint returned HTTP ${response.statusCode}.',
+        await client.models.list(limit: 1);
+        return const ProviderTestResult(
+          ok: true,
+          message: 'Anthropic endpoint is reachable.',
         );
       } finally {
         client.close();
       }
-    } on Object {
-      return const ProviderTestResult(
+    } on Object catch (error) {
+      return ProviderTestResult(
         ok: false,
-        message: 'The Anthropic endpoint could not be reached.',
+        message: error is ant.ApiException
+            ? 'The endpoint returned HTTP ${error.statusCode}.'
+            : 'The Anthropic endpoint could not be reached.',
       );
     }
   }
@@ -284,49 +275,42 @@ class AnthropicProvider
     _lifecycle.value = const EngineLifecycle(EngineLifecycleStage.disposed);
   }
 
-  List<Map> _listRows(Object? decoded) {
-    if (decoded is! Map) return const [];
-    final data = decoded['data'];
-    if (data is List) return data.whereType<Map>().toList();
-    return const [];
-  }
-
-  Iterable<DiscoveredModel> _normalize(Map row) {
-    final id = _string(row['id']) ?? _string(row['name']);
-    if (id == null || id.trim().isEmpty) return const [];
+  Iterable<DiscoveredModel> _normalizeSdkModel(ant.ModelInfo row) {
+    final id = row.id;
+    if (id.trim().isEmpty) return const [];
     final tasks = <TaskDeclaration>{
-      declarationFromPipelineTag('text-generation',
-          source: TaskMetadataSource.provider)!,
+      declarationFromPipelineTag(
+        'text-generation',
+        source: TaskMetadataSource.provider,
+      )!,
     };
     final capabilities = <InferenceCapability>{
       InferenceCapability.textGeneration,
     };
-    final caps = row['capabilities'];
-    final hasVisionCap = caps is Map &&
-        (caps['image_input'] == true || caps['supports_vision'] == true);
+    final hasVisionCap = row.capabilities?.imageInput.supported == true;
     final lower = id.toLowerCase();
-    final inferredVision = caps == null &&
+    final inferredVision = row.capabilities == null &&
         lower.startsWith('claude-') &&
         !lower.startsWith('claude-2') &&
         !lower.startsWith('claude-instant');
     if (hasVisionCap || inferredVision) {
-      tasks.add(declarationFromPipelineTag('image-text-to-text',
-          source: TaskMetadataSource.provider)!);
+      tasks.add(
+        declarationFromPipelineTag(
+          'image-text-to-text',
+          source: TaskMetadataSource.provider,
+        )!,
+      );
       capabilities.add(InferenceCapability.imageInput);
     }
     return [
       DiscoveredModel(
         externalModelId: id,
-        displayName: _string(row['display_name']) ??
-            _string(row['displayName']) ??
-            id,
+        displayName: row.displayName.isNotEmpty ? row.displayName : id,
         capabilities: capabilities,
         tasks: List.unmodifiable(tasks),
       ),
     ];
   }
-
-  String? _string(Object? value) => value is String ? value : null;
 
   @override
   Map<String, dynamic> formatTools(
@@ -336,20 +320,30 @@ class AnthropicProvider
     if (tools.isEmpty) return const {};
     return {
       'tools': [
-        for (final tool in tools)
-          {
-            'name': tool.name,
-            'description': tool.description,
-            'input_schema': tool.parameters,
-          },
+        for (final tool in _typedTools(tools)) tool.toJson(),
       ],
-      'tool_choice': {
-        'type': switch (choice) {
-          ToolChoiceMode.auto => 'auto',
-          ToolChoiceMode.none => 'none',
-          ToolChoiceMode.required => 'any',
-        },
-      },
+      'tool_choice': _typedToolChoice(choice).toJson(),
+    };
+  }
+
+  List<ant.ToolDefinition> _typedTools(List<ToolDefinition> tools) {
+    return [
+      for (final tool in tools)
+        ant.ToolDefinition.custom(
+          ant.Tool(
+            name: tool.name,
+            description: tool.description,
+            inputSchema: ant.InputSchema.fromJson(tool.parameters),
+          ),
+        ),
+    ];
+  }
+
+  ant.ToolChoice _typedToolChoice(ToolChoiceMode choice) {
+    return switch (choice) {
+      ToolChoiceMode.auto => ant.ToolChoice.auto(),
+      ToolChoiceMode.none => ant.ToolChoice.none(),
+      ToolChoiceMode.required => ant.ToolChoice.any(),
     };
   }
 
@@ -374,24 +368,37 @@ class AnthropicProvider
     return calls;
   }
 
-  @override
-  Object formatToolResultMessage(List<ToolResult> results) {
-    return {
-      'role': 'user',
-      'content': [
-        for (final result in results)
-          {
-            'type': 'tool_result',
-            'tool_use_id': result.toolCallId ?? result.toolName,
-            'content': jsonEncode(result.result),
-            'is_error': result.isError,
-          },
-      ],
-    };
+  List<ToolCall> _callsFromMessage(ant.Message message) {
+    return [
+      for (final block in message.toolUseBlocks)
+        ToolCall(
+          id: block.id,
+          name: block.name,
+          arguments: block.input,
+        ),
+    ];
   }
 
-  Map<String, dynamic> _body(AiRequest request, ProviderModel model,
-      {bool stream = false}) {
+  @override
+  Object formatToolResultMessage(List<ToolResult> results) {
+    return _typedToolResultMessage(results).toJson();
+  }
+
+  ant.InputMessage _typedToolResultMessage(List<ToolResult> results) {
+    return ant.InputMessage(
+      role: ant.MessageRole.user,
+      content: ant.MessageContent.blocks([
+        for (final result in results)
+          ant.ToolResultInputBlock(
+            toolUseId: result.toolCallId ?? result.toolName,
+            content: [ant.ToolResultTextContent(jsonEncode(result.result))],
+            isError: result.isError,
+          ),
+      ]),
+    );
+  }
+
+  ant.MessageCreateRequest _buildRequest(AiRequest request, ProviderModel model) {
     final system = [
       for (final message in request.messages)
         if (message.role == AiRole.system) message.text.trim(),
@@ -406,145 +413,161 @@ class AnthropicProvider
             (input is AiFileInput && input.mimeType == 'application/pdf'))
           input,
     ];
-    final messages = <Map<String, dynamic>>[];
+    final messages = <ant.InputMessage>[];
     for (var i = 0; i < nonSystem.length; i++) {
       final message = nonSystem[i];
       if (message.role == AiRole.tool) {
-        messages.add(
-          formatToolResultMessage(message.toolResults) as Map<String, dynamic>,
-        );
+        messages.add(_typedToolResultMessage(message.toolResults));
         continue;
       }
       if (message.role == AiRole.assistant && message.toolCalls.isNotEmpty) {
-        messages.add({
-          'role': 'assistant',
-          'content': [
-            if (message.text.isNotEmpty) {'type': 'text', 'text': message.text},
-            for (var j = 0; j < message.toolCalls.length; j++)
-              {
-                'type': 'tool_use',
-                'id': message.toolCalls[j].id ?? 'toolu_${i}_$j',
-                'name': message.toolCalls[j].name,
-                'input': message.toolCalls[j].arguments,
-              },
-          ],
-        });
+        final thinkingBlocks =
+            message.providerMetadata['anthropic_thinking_blocks'];
+        final blocks = <ant.InputContentBlock>[
+          if (thinkingBlocks is List)
+            for (final block in thinkingBlocks)
+              if (block is Map)
+                ant.InputContentBlock.fromJson({
+                  for (final e in block.entries) '${e.key}': e.value,
+                }),
+          if (message.text.isNotEmpty) ant.TextInputBlock(message.text),
+          for (var j = 0; j < message.toolCalls.length; j++)
+            ant.ToolUseInputBlock(
+              id: message.toolCalls[j].id ?? 'toolu_${i}_$j',
+              name: message.toolCalls[j].name,
+              input: message.toolCalls[j].arguments,
+            ),
+        ];
+        messages.add(
+          ant.InputMessage(
+            role: ant.MessageRole.assistant,
+            content: ant.MessageContent.blocks(blocks),
+          ),
+        );
         continue;
       }
       if (i == nonSystem.length - 1 && mediaInputs.isNotEmpty) {
-        messages.add({
-          'role': message.role == AiRole.assistant ? 'assistant' : 'user',
-          'content': [
-            for (final input in mediaInputs)
-              if (input is AiImageInput)
-                {
-                  'type': 'image',
-                  'source': {
-                    'type': 'base64',
-                    'media_type': input.mimeType,
-                    'data': base64Encode(input.bytes),
-                  },
-                }
-              else if (input is AiFileInput)
-                {
-                  'type': 'document',
-                  'source': {
-                    'type': 'base64',
-                    'media_type': input.mimeType,
-                    'data': base64Encode(input.bytes),
-                  },
-                },
-            {'type': 'text', 'text': message.text},
-          ],
-        });
+        final blocks = <ant.InputContentBlock>[
+          for (final input in mediaInputs)
+            if (input is AiImageInput)
+              ant.ImageInputBlock(
+                ant.ImageSource.base64(
+                  data: base64Encode(input.bytes),
+                  mediaType: ant.ImageMediaType.fromJson(input.mimeType),
+                ),
+              )
+            else if (input is AiFileInput)
+              ant.DocumentInputBlock(
+                ant.DocumentSource.base64Pdf(
+                  base64Encode(input.bytes),
+                ),
+              ),
+          ant.TextInputBlock(message.text),
+        ];
+        messages.add(
+          ant.InputMessage(
+            role: message.role == AiRole.assistant
+                ? ant.MessageRole.assistant
+                : ant.MessageRole.user,
+            content: ant.MessageContent.blocks(blocks),
+          ),
+        );
       } else {
-        messages.add({
-          'role': message.role == AiRole.assistant ? 'assistant' : 'user',
-          'content': message.text,
-        });
+        messages.add(
+          ant.InputMessage(
+            role: message.role == AiRole.assistant
+                ? ant.MessageRole.assistant
+                : ant.MessageRole.user,
+            content: ant.MessageContent.text(message.text),
+          ),
+        );
       }
     }
+
     final includeTools =
         request.tools.isNotEmpty &&
         (request.requestedTask == null ||
             request.requestedTask == AiTaskId.textGeneration);
-    return {
-      'model': model.externalModelId,
-      'max_tokens': request.options.maxOutputTokens ?? defaultMaxTokens,
-      'messages': messages,
-      if (system.isNotEmpty) 'system': system,
-      'temperature': request.options.temperature,
-      'top_p': request.options.topP,
-      'top_k': request.options.topK,
-      if (includeTools)
-        ...formatTools(request.tools, choice: request.toolChoice),
-      if (stream) 'stream': true,
-    };
+
+    return ant.MessageCreateRequest(
+      model: model.externalModelId,
+      maxTokens: request.options.maxOutputTokens ?? _defaultMaxTokens,
+      system: system.isEmpty ? null : ant.SystemPrompt.text(system),
+      messages: messages,
+      temperature: request.options.temperature,
+      topP: request.options.topP,
+      topK: request.options.topK,
+      tools: includeTools ? _typedTools(request.tools) : null,
+      toolChoice: includeTools ? _typedToolChoice(request.toolChoice) : null,
+    );
   }
 
-  String _textFromResponse(Map<String, dynamic> response) {
-    final content = response['content'];
-    if (content is! List) return '';
-    return [
-      for (final item in content)
-        if (item is Map && item['text'] is String) item['text'] as String,
-    ].join();
+  List<Map<String, dynamic>> _extractThinkingBlocks(ant.Message message) {
+    final blocks = <Map<String, dynamic>>[];
+    for (final block in message.content) {
+      if (block is ant.ThinkingBlock) {
+        blocks.add(block.toJson());
+      } else if (block is ant.RedactedThinkingBlock) {
+        blocks.add(block.toJson());
+      }
+    }
+    return blocks;
   }
 
-  Map<String, String> _usageMetadata(Map<String, dynamic> response) {
-    final usage = response['usage'];
-    if (usage is! Map) return const {};
+  Map<String, String> _usageMetadata(ant.Message message) {
+    final usage = message.usage;
     return {
-      if (usage['input_tokens'] != null)
-        'promptTokens': '${usage['input_tokens']}',
-      if (usage['output_tokens'] != null)
-        'completionTokens': '${usage['output_tokens']}',
+      'promptTokens': '${usage.inputTokens}',
+      'completionTokens': '${usage.outputTokens}',
+      'totalTokens': '${usage.inputTokens + usage.outputTokens}',
     };
   }
 
   void _ensureSupported(AiRequest request, ProviderModel model) {
     const AiRequestValidator().validate(request);
-    final requestedModel = request.modelId;
-    if (requestedModel != null && requestedModel != model.id) {
-      throw ProviderUnavailableException(
-        'This provider serves ${model.id}, not "$requestedModel".',
-        providerId: alias,
-      );
-    }
-    if (request.responseSchema != null) {
-      throw UnsupportedCapabilityException(
-        providerId: alias,
-        missing: const {InferenceCapability.structuredOutput},
-      );
-    }
     final missing = request.requiredCapabilities
-        .where((capability) => !model.capabilities.contains(capability))
+        .where((cap) => !model.capabilities.contains(cap))
         .toSet();
     if (missing.isNotEmpty) {
       throw UnsupportedCapabilityException(providerId: alias, missing: missing);
     }
   }
 
-  IntelligenceException _mapError(Object error) {
+  Object _mapError(Object error) {
     if (error is IntelligenceException) return error;
-    if (error is SocketException ||
-        error is TimeoutException ||
-        error is http.ClientException) {
-      return remoteTransportFailure(alias, error);
+    if (error is ant.AuthenticationException) {
+      return ProviderUnavailableException(
+        'Anthropic rejected the configured API key.',
+        providerId: alias,
+        cause: error,
+      );
+    }
+    if (error is ant.RateLimitException) {
+      return InferenceFailedException(
+        'Anthropic rate limit exceeded. Please retry shortly.',
+        providerId: alias,
+        cause: error,
+      );
+    }
+    if (error is ant.TimeoutException || error is TimeoutException) {
+      return InferenceFailedException(
+        'Anthropic request timed out.',
+        providerId: alias,
+        cause: error,
+      );
+    }
+    if (error is ant.ApiException) {
+      return InferenceFailedException(
+        error.message,
+        providerId: alias,
+        cause: error,
+      );
     }
     return InferenceFailedException(
-      'The provider failed to complete the request.',
+      'Anthropic inference failed.',
       providerId: alias,
       cause: error,
     );
-  }
-
-  String? _errorMessage(Map<String, dynamic> event) {
-    final error = event['error'];
-    if (error is Map && error['message'] is String) {
-      return error['message'] as String;
-    }
-    return null;
   }
 
   void _publishFailure(String message) {
@@ -584,4 +607,25 @@ class _PendingAnthropicToolUse {
         : (initialInput ?? const <String, dynamic>{});
     return ToolCall(id: id, name: name, arguments: arguments);
   }
+}
+
+class _PendingAnthropicThinkingBlock {
+  _PendingAnthropicThinkingBlock({
+    required this.type,
+    String initialThinking = '',
+    String initialSignature = '',
+  }) {
+    if (initialThinking.isNotEmpty) thinking.write(initialThinking);
+    if (initialSignature.isNotEmpty) signature.write(initialSignature);
+  }
+
+  final String type;
+  final StringBuffer thinking = StringBuffer();
+  final StringBuffer signature = StringBuffer();
+
+  Map<String, dynamic> build() => {
+    'type': type,
+    'thinking': thinking.toString(),
+    if (signature.isNotEmpty) 'signature': signature.toString(),
+  };
 }

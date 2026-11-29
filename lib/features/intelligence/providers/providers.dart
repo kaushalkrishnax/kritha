@@ -1,26 +1,25 @@
-import 'dart:convert';
+import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
 import '../../../core/providers.dart';
-import '../../../data/app_database.dart';
 import '../../models/model_record_store.dart';
 import '../intelligence_engine.dart';
-import '../models/model_capabilities.dart';
-import '../models/tool_models.dart';
 import '../tools/catalog/builtin_tools.dart';
-import '../tools/function_gemma_router.dart';
+import '../tools/tool_embedding_service.dart';
 import '../tools/tool_execution_pipeline.dart';
 import '../tools/tool_registry.dart';
+import '../tools/tool_seed_catalog.dart';
+import '../tools/tool_vector_store.dart';
 import './local/litertlm_provider.dart';
-import './provider.dart';
 import './provider_registry.dart';
 import './remote/anthropic_provider.dart';
 import './remote/google_gemini_provider.dart';
 import './remote/mistral_provider.dart';
 import './remote/oai_spec_provider.dart';
+import './remote/openrouter_provider.dart';
 import './remote/xai_provider.dart';
 
 const _providerDisplayNames = {
@@ -30,6 +29,7 @@ const _providerDisplayNames = {
   'xai': 'xAI',
   'mistral': 'Mistral',
   'openai': 'OpenAI',
+  'openrouter': 'OpenRouter',
 };
 
 String providerDisplayName(String alias) =>
@@ -67,6 +67,8 @@ final providerRegistryProvider = Provider<ProviderRegistry>((ref) {
           MistralProvider(config: config, clientFactory: clientFactory),
       'openai': (config) =>
           OaiSpecProvider(config: config, clientFactory: clientFactory),
+      'openrouter': (config) =>
+          OpenRouterProvider(config: config, clientFactory: clientFactory),
     },
     fallback: (config) {
       // Custom providers follow the OpenAI-compatible schema by default.
@@ -75,107 +77,88 @@ final providerRegistryProvider = Provider<ProviderRegistry>((ref) {
   );
 });
 
-// Central tool registry populated with built-in tools and synced custom Drift tools.
+// Central tool registry populated with built-in tools and synced Drift tools.
 final toolRegistryProvider = Provider<ToolRegistry>((ref) {
   final registry = ToolRegistry();
   registerBuiltInTools(registry);
   return registry;
 });
 
-// Syncs user-defined custom tools from Drift into [toolRegistryProvider].
-final customToolsSyncProvider = FutureProvider<void>((ref) async {
+final toolVectorStoreProvider = Provider<ToolVectorStore>((ref) {
   final db = ref.watch(databaseProvider);
-  final registry = ref.watch(toolRegistryProvider);
-  final rows = await db.allCustomTools();
-  registry.mergeCustomTools([
-    for (final row in rows)
-      if (row.enabled)
-        RegisteredTool(
-          definition: ToolDefinition(
-            name: row.name,
-            description: row.description,
-            parameters: _decodeToolParams(row.parametersJson),
-          ),
-          tier: ToolTier.custom,
-          execute: (call) => {
-            'status': 'ok',
-            'custom_tool': row.name,
-            'action': row.endpointOrAction,
-            'arguments': call.arguments,
-          },
-        ),
-  ]);
+  return ToolVectorStore(db);
 });
 
-Map<String, dynamic> _decodeToolParams(String raw) {
-  try {
-    final decoded = jsonDecode(raw);
-    if (decoded is Map) {
-      return {for (final e in decoded.entries) '${e.key}': e.value};
-    }
-  } on Object {
-    // Fallback to empty object schema.
-  }
-  return const {'type': 'object', 'properties': <String, dynamic>{}};
-}
-
-// Layer 2 FunctionGemma 270M router backed by LiteRtLmLocalProvider.
-final localToolRouterProvider = Provider<LocalToolRouter>((ref) {
-  final registry = ref.watch(toolRegistryProvider);
-  final repository = ref.watch(modelRepositoryProvider);
-  final providerRegistry = ref.watch(providerRegistryProvider);
-
-  return LiteRtLmFunctionGemmaRouter(
-    registry: registry,
-    resolveProviderModel: () async {
-      final localModels = await repository.modelsForProvider(
-        localLitertlmProviderId,
+final toolEmbeddingServiceProvider = Provider<ToolEmbeddingService>((ref) {
+  final db = ref.watch(databaseProvider);
+  final vectorStore = ref.watch(toolVectorStoreProvider);
+  final embedder = EmbeddingGemmaTextEmbedder(
+    resolveModelPath: () async {
+      final docs = await ref.read(documentsPathProvider);
+      final sanitized = embeddingGemmaModelId.replaceAll(
+        RegExp(r'[^a-zA-Z0-9._-]'),
+        '_',
       );
-      for (final record in localModels) {
-        if (record.externalModelId == functionGemmaRouterModelId ||
-            record.displayName.toLowerCase().contains('functiongemma')) {
-          final config = await repository.providerConfigFor(
-            localLitertlmProviderId,
-          );
-          if (config == null) return null;
-          final artifacts = await repository.artifactsFor(record.id);
-          String? weightsPath;
-          for (final a in artifacts) {
-            final path = a.record.targetPath;
-            if (path != null && path.trim().isNotEmpty) {
-              weightsPath = path;
-              break;
-            }
-          }
-          if (weightsPath == null) return null;
-          final provider = providerRegistry.createProvider(config);
-          final model = ProviderModel(
-            id: record.id,
-            providerId: record.providerId,
-            externalModelId: record.externalModelId,
-            displayName: record.displayName,
-            capabilities: const {InferenceCapability.textGeneration},
-            tasks: record.tasks,
-            modelPath: weightsPath,
-            artifacts: artifacts,
-            metadata: record.metadata,
-          );
-          return (provider: provider, model: model);
-        }
-      }
-      return null;
+      return '$docs/models/$sanitized/default/$embeddingGemmaFileName';
     },
+  );
+  return ToolEmbeddingService(
+    db: db,
+    vectorStore: vectorStore,
+    embedder: embedder,
   );
 });
 
-// Active three-layer tool execution pipeline wired into IntelligenceEngine.
-final toolExecutionPipelineProvider = Provider<ToolExecutionPipeline>((ref) {
+// Seeds built-in tools into Drift, syncs all tools into [toolRegistryProvider],
+// and triggers background re-indexing for any missing or stale embeddings.
+final toolsSyncProvider = FutureProvider<void>((ref) async {
+  final db = ref.watch(databaseProvider);
   final registry = ref.watch(toolRegistryProvider);
-  final router = ref.watch(localToolRouterProvider);
+  await seedBuiltInToolsIfNeeded(db, registry);
+  final rows = await db.allTools();
+  registry.syncFromToolRows(rows);
+  unawaited(ref.read(toolEmbeddingServiceProvider).syncStaleOrMissingTools());
+});
+
+// Tracks whether the first-time tool-embedding tip banner is currently visible.
+final toolEmbeddingTipVisibleProvider =
+    NotifierProvider<ToolEmbeddingTipController, bool>(
+      ToolEmbeddingTipController.new,
+    );
+
+class ToolEmbeddingTipController extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  Future<void> notifyToolInvoked() async {
+    if (state) return;
+    final db = ref.read(databaseProvider);
+    if (await db.toolEmbeddingTipShown()) return;
+    final hasEmbeddingModel = await ref
+        .read(toolEmbeddingServiceProvider)
+        .isEmbeddingModelAvailable();
+    if (hasEmbeddingModel) return;
+    await db.setToolEmbeddingTipShown(true);
+    state = true;
+  }
+
+  Future<void> dismiss() async {
+    state = false;
+    await ref.read(databaseProvider).setToolEmbeddingTipShown(true);
+  }
+}
+
+// Active two-path tool execution pipeline wired into IntelligenceEngine.
+final toolExecutionPipelineProvider = Provider<ToolExecutionPipeline>((ref) {
+  final db = ref.watch(databaseProvider);
+  final registry = ref.watch(toolRegistryProvider);
+  final embeddingService = ref.watch(toolEmbeddingServiceProvider);
   return ToolExecutionPipeline(
     registry: registry,
-    localRouter: router,
-    localRouterEnabled: true,
+    embeddingService: embeddingService,
+    resolveUseEmbeddingBeforeRegex: db.useEmbeddingBeforeRegex,
+    onToolInvoked: () =>
+        ref.read(toolEmbeddingTipVisibleProvider.notifier).notifyToolInvoked(),
   );
 });
 

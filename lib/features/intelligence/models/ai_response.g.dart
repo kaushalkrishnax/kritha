@@ -20,6 +20,9 @@ _AiResponse _$AiResponseFromJson(Map<String, dynamic> json) => _AiResponse(
         (k, e) => MapEntry(k, e as String),
       ) ??
       const <String, String>{},
+  providerMetadata:
+      json['providerMetadata'] as Map<String, dynamic>? ??
+      const <String, dynamic>{},
 );
 
 Map<String, dynamic> _$AiResponseToJson(_AiResponse instance) =>
@@ -29,4 +32,5 @@ Map<String, dynamic> _$AiResponseToJson(_AiResponse instance) =>
       'latencyMs': _latencyToJson(instance.latency),
       'toolCalls': instance.toolCalls,
       'metadata': instance.metadata,
+      'providerMetadata': instance.providerMetadata,
     };

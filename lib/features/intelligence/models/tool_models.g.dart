@@ -27,12 +27,16 @@ _ToolCall _$ToolCallFromJson(Map<String, dynamic> json) => _ToolCall(
   name: json['name'] as String,
   arguments:
       json['arguments'] as Map<String, dynamic>? ?? const <String, dynamic>{},
+  thoughtSignature: json['thoughtSignature'] as String?,
+  providerMetadata: json['providerMetadata'] as Map<String, dynamic>?,
 );
 
 Map<String, dynamic> _$ToolCallToJson(_ToolCall instance) => <String, dynamic>{
   'id': instance.id,
   'name': instance.name,
   'arguments': instance.arguments,
+  'thoughtSignature': instance.thoughtSignature,
+  'providerMetadata': instance.providerMetadata,
 };
 
 _ToolResult _$ToolResultFromJson(Map<String, dynamic> json) => _ToolResult(

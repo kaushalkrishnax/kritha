@@ -24,6 +24,7 @@ abstract class AiResponse with _$AiResponse {
     required Duration latency,
     @Default(<ToolCall>[]) List<ToolCall> toolCalls,
     @Default(<String, String>{}) Map<String, String> metadata,
+    @Default(<String, dynamic>{}) Map<String, dynamic> providerMetadata,
   }) = _AiResponse;
 
   factory AiResponse.fromJson(Map<String, dynamic> json) =>

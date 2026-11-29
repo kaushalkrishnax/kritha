@@ -1,10 +1,11 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:googleai_dart/googleai_dart.dart' as gai;
 import 'package:http/http.dart' as http;
 
+import '../../inference_provider.dart';
 import '../../intelligence_exception.dart';
 import '../../models/ai_input.dart';
 import '../../models/ai_request.dart';
@@ -13,10 +14,9 @@ import '../../models/model_capabilities.dart';
 import '../../models/task_registry.dart';
 import '../../models/tool_models.dart';
 import '../../request_validation.dart';
-import '../../inference_provider.dart';
 import 'remote_http.dart';
 
-/// Adapter for Google Gemini through its Generative Language API.
+// Adapter for Google Gemini using the typed googleai_dart SDK.
 class GoogleGeminiProvider
     with ToolCallingAdapter
     implements InferenceProvider, MediaCapableProvider {
@@ -50,24 +50,33 @@ class GoogleGeminiProvider
   @override
   bool get isInitialized => _lifecycle.value.isReady;
 
-  String _origin() => stripTrailingSlashes(config.baseUrl ?? _defaultBaseUrl);
+  String _origin() {
+    var base = stripTrailingSlashes(config.baseUrl ?? _defaultBaseUrl);
+    if (base.endsWith('/v1beta')) {
+      base = base.substring(0, base.length - '/v1beta'.length);
+    } else if (base.endsWith('/v1')) {
+      base = base.substring(0, base.length - '/v1'.length);
+    }
+    return base.isEmpty ? _defaultBaseUrl : base;
+  }
 
-  Uri _generateUri(String model, {bool stream = false, required String key}) {
+  gai.GoogleAIClient _createClient(String key, {Duration? timeout}) {
     final origin = _origin();
-    final baseUri = Uri.parse(origin);
-    final basePath = baseUri.path.replaceFirst(RegExp(r'/+$'), '');
-    final hasVersion = basePath.endsWith('/v1beta') || basePath.endsWith('/v1');
-    final suffix = stream
-        ? '/models/$model:streamGenerateContent'
-        : '/models/$model:generateContent';
-    final path = hasVersion ? '$basePath$suffix' : '$basePath/v1beta$suffix';
-    return baseUri.replace(
-      path: path,
-      queryParameters: {
-        ...baseUri.queryParameters,
-        'key': key,
-        if (stream) 'alt': 'sse',
-      },
+    final isDefault = origin == _defaultBaseUrl;
+    final gaiConfig = isDefault
+        ? gai.GoogleAIConfig.googleAI(
+            authProvider: gai.ApiKeyProvider(key),
+            timeout: timeout ?? requestTimeout,
+          )
+        : gai.GoogleAIConfig(
+            baseUrl: origin,
+            apiVersion: gai.ApiVersion.v1beta,
+            authProvider: gai.ApiKeyProvider(key),
+            timeout: timeout ?? requestTimeout,
+          );
+    return gai.GoogleAIClient(
+      config: gaiConfig,
+      httpClient: clientFactory(),
     );
   }
 
@@ -91,29 +100,26 @@ class GoogleGeminiProvider
     _ensureSupported(request, model);
     _ensureNotDisposed();
     await initialize();
-    final key = config.apiKey?.trim();
-    if (key == null || key.isEmpty) {
-      throw ProviderUnavailableException(
-        'No API key configured for Google Gemini.',
-        providerId: alias,
-      );
-    }
-    final client = clientFactory();
+    final key = _requireApiKey();
+    final client = _createClient(key);
     final stopwatch = Stopwatch()..start();
     try {
-      final decoded = await postJson(
-        client,
-        _generateUri(model.externalModelId, key: key),
-        headers: {'content-type': 'application/json'},
-        body: _body(request, model),
+      final response = await client.models.generateContent(
+        model: model.externalModelId,
+        request: _buildGenerateRequest(request),
       );
       stopwatch.stop();
+      final calls = _callsFromResponse(response);
+      final trailingSigs = _trailingSignaturesFromResponse(response);
       return AiResponse(
-        text: _textFromCompletion(decoded),
+        text: response.text ?? '',
         modelId: model.id,
         latency: stopwatch.elapsed,
-        toolCalls: parseToolCalls(decoded),
-        metadata: _usageMetadata(decoded),
+        toolCalls: calls,
+        metadata: _usageMetadataFromResponse(response),
+        providerMetadata: trailingSigs.isEmpty
+            ? const {}
+            : {'gemini_trailing_signatures': trailingSigs},
       );
     } on Object catch (error, stackTrace) {
       stopwatch.stop();
@@ -128,52 +134,40 @@ class GoogleGeminiProvider
     _ensureSupported(request, model);
     _ensureNotDisposed();
     await initialize();
-    final key = config.apiKey?.trim();
-    if (key == null || key.isEmpty) {
-      throw ProviderUnavailableException(
-        'No API key configured for Google Gemini.',
-        providerId: alias,
-      );
-    }
-    final client = clientFactory();
+    final key = _requireApiKey();
+    final client = _createClient(key);
     final stopwatch = Stopwatch()..start();
     final buffer = StringBuffer();
     final collectedCalls = <ToolCall>[];
+    final trailingSignatures = <Map<String, String>>[];
     try {
-      await for (final event in streamJson(
-        client,
-        _generateUri(model.externalModelId, stream: true, key: key),
-        headers: {
-          'content-type': 'application/json',
-          'accept': 'text/event-stream',
-        },
-        body: _body(request, model),
+      await for (final event in client.models.streamGenerateContent(
+        model: model.externalModelId,
+        request: _buildGenerateRequest(request),
       )) {
-        final chunkCalls = parseToolCalls(event);
+        final chunkCalls = _callsFromResponse(event);
         if (chunkCalls.isNotEmpty) {
           collectedCalls.addAll(chunkCalls);
         }
-        final candidates = event['candidates'];
-        if (candidates is! List || candidates.isEmpty) continue;
-        final content = candidates.first['content'];
-        if (content is! Map) continue;
-        final parts = content['parts'];
-        if (parts is! List || parts.isEmpty) continue;
-        final chunk = _extractTextParts(parts);
-        if (chunk.isEmpty) continue;
-        buffer.write(chunk);
+        trailingSignatures.addAll(_trailingSignaturesFromResponse(event));
+        final chunkText = _nonThoughtTextFromResponse(event);
+        if (chunkText.isEmpty) continue;
+        buffer.write(chunkText);
         yield AiResponse(
           text: buffer.toString(),
           modelId: model.id,
           latency: stopwatch.elapsed,
         );
       }
-      if (collectedCalls.isNotEmpty) {
+      if (collectedCalls.isNotEmpty || trailingSignatures.isNotEmpty) {
         yield AiResponse(
           text: buffer.toString(),
           modelId: model.id,
           latency: stopwatch.elapsed,
           toolCalls: collectedCalls,
+          providerMetadata: trailingSignatures.isEmpty
+              ? const {}
+              : {'gemini_trailing_signatures': trailingSignatures},
         );
       }
     } on Object catch (error, stackTrace) {
@@ -187,29 +181,17 @@ class GoogleGeminiProvider
   @override
   Future<List<DiscoveredModel>> discoverModels() async {
     await initialize();
-    final client = clientFactory();
     final key = config.apiKey?.trim() ?? '';
+    final client = _createClient(key);
     final discovered = <DiscoveredModel>[];
     String? pageToken;
     try {
       for (var page = 0; page < 10; page++) {
-        final response = await client
-            .get(
-              _discoveryUri(key, pageToken: pageToken),
-              headers: {'accept': 'application/json'},
-            )
-            .timeout(requestTimeout);
-        if (response.statusCode < 200 || response.statusCode >= 300) {
-          throw StateError(
-            'Google Gemini model discovery returned HTTP ${response.statusCode}.',
-          );
+        final listed = await client.models.list(pageToken: pageToken);
+        for (final row in listed.models) {
+          discovered.addAll(_normalizeSdkModel(row));
         }
-        final decoded = jsonDecode(response.body);
-        final rows = _listRows(decoded);
-        for (final row in rows) {
-          discovered.addAll(_normalize(row));
-        }
-        final next = decoded is Map ? _string(decoded['nextPageToken']) : null;
+        final next = listed.nextPageToken;
         if (next == null || next.isEmpty) break;
         pageToken = next;
       }
@@ -223,29 +205,23 @@ class GoogleGeminiProvider
   Future<ProviderTestResult> test() async {
     try {
       await initialize();
-      final client = clientFactory();
       final key = config.apiKey?.trim() ?? '';
+      final client = _createClient(key);
       try {
-        final response = await client
-            .get(_discoveryUri(key), headers: {'accept': 'application/json'})
-            .timeout(requestTimeout);
-        if (response.statusCode >= 200 && response.statusCode < 300) {
-          return const ProviderTestResult(
-            ok: true,
-            message: 'Google Gemini endpoint is reachable.',
-          );
-        }
-        return ProviderTestResult(
-          ok: false,
-          message: 'The endpoint returned HTTP ${response.statusCode}.',
+        await client.models.list(pageSize: 1);
+        return const ProviderTestResult(
+          ok: true,
+          message: 'Google Gemini endpoint is reachable.',
         );
       } finally {
         client.close();
       }
-    } on Object {
-      return const ProviderTestResult(
+    } on Object catch (error) {
+      return ProviderTestResult(
         ok: false,
-        message: 'The Google Gemini endpoint could not be reached.',
+        message: error is gai.ApiException
+            ? 'The endpoint returned HTTP ${error.statusCode}.'
+            : 'The Google Gemini endpoint could not be reached.',
       );
     }
   }
@@ -257,38 +233,9 @@ class GoogleGeminiProvider
     _lifecycle.value = const EngineLifecycle(EngineLifecycleStage.disposed);
   }
 
-  Uri _discoveryUri(String key, {String? pageToken}) {
-    final origin = _origin();
-    final isGemini =
-        Uri.tryParse(origin)?.host.contains('generativelanguage') == true;
-    final query = <String, String>{
-      'key': key,
-      if (pageToken != null && pageToken.isNotEmpty) 'pageToken': pageToken,
-    };
-    if (isGemini) {
-      return Uri.https(
-        'generativelanguage.googleapis.com',
-        '/v1beta/models',
-        query,
-      );
-    }
-    return remoteUri(origin, '/models', query: query);
-  }
-
-  List<Map> _listRows(Object? decoded) {
-    if (decoded is Map) {
-      final rows = decoded['models'] ?? decoded['data'];
-      if (rows is List) return rows.whereType<Map>().toList();
-    }
-    if (decoded is List) return decoded.whereType<Map>().toList();
-    return const [];
-  }
-
-  Iterable<DiscoveredModel> _normalize(Map row) {
-    var id = _string(row['id']) ?? _string(row['name']);
-    if (id == null || id.trim().isEmpty) return const [];
-    // Gemini's native models API prefixes ids with `models/`; the OpenAI
-    // compatible endpoint expects the bare id.
+  Iterable<DiscoveredModel> _normalizeSdkModel(gai.Model row) {
+    var id = row.name;
+    if (id.trim().isEmpty) return const [];
     if (id.startsWith('models/')) id = id.substring('models/'.length);
     final lower = id.toLowerCase();
     final capabilities = <InferenceCapability>{};
@@ -306,10 +253,7 @@ class GoogleGeminiProvider
       capabilities.addAll(capabilitiesForTask(declaration.task));
     }
 
-    final methods = row['supportedGenerationMethods'];
-    final methodSet = methods is List
-        ? methods.whereType<String>().toSet()
-        : const <String>{};
+    final methodSet = (row.supportedGenerationMethods ?? const []).toSet();
 
     if (methodSet.contains('generateContent')) {
       if (lower.contains('-tts')) {
@@ -355,16 +299,13 @@ class GoogleGeminiProvider
     return [
       DiscoveredModel(
         externalModelId: id,
-        displayName:
-            _string(row['display_name']) ?? _string(row['displayName']) ?? id,
+        displayName: row.displayName ?? id,
         capabilities: capabilities,
         tasks: List.unmodifiable(tasks),
-        metadata: {'_discovery_catalogue': 'models'},
+        metadata: const {'_discovery_catalogue': 'models'},
       ),
     ];
   }
-
-  String? _string(Object? value) => value is String ? value : null;
 
   @override
   Map<String, dynamic> formatTools(
@@ -372,36 +313,47 @@ class GoogleGeminiProvider
     ToolChoiceMode choice = ToolChoiceMode.auto,
   }) {
     if (tools.isEmpty) return const {};
-    final mode = switch (choice) {
-      ToolChoiceMode.auto => 'AUTO',
-      ToolChoiceMode.none => 'NONE',
-      ToolChoiceMode.required => 'ANY',
-    };
     return {
       'tools': [
-        {
-          'functionDeclarations': [
-            for (final tool in tools) _formatFunctionDeclaration(tool),
-          ],
-        },
+        for (final tool in _typedTools(tools)) tool.toJson(),
       ],
-      'toolConfig': {
-        'functionCallingConfig': {'mode': mode},
-      },
+      'toolConfig': _typedToolConfig(choice).toJson(),
     };
   }
 
-  Map<String, dynamic> _formatFunctionDeclaration(ToolDefinition tool) {
+  List<gai.Tool> _typedTools(List<ToolDefinition> tools) {
+    if (tools.isEmpty) return const [];
+    return [
+      gai.Tool(
+        functionDeclarations: [
+          for (final tool in tools) _typedFunctionDeclaration(tool),
+        ],
+      ),
+    ];
+  }
+
+  gai.FunctionDeclaration _typedFunctionDeclaration(ToolDefinition tool) {
     final params = _sanitizeGeminiSchema(tool.parameters, isRoot: true);
     final props = params['properties'];
     final hasParams =
         params.isNotEmpty &&
         !(params['type'] == 'object' && (props is! Map || props.isEmpty));
-    return {
-      'name': tool.name,
-      'description': tool.description,
-      if (hasParams) 'parameters': params,
+    return gai.FunctionDeclaration(
+      name: tool.name,
+      description: tool.description,
+      parameters: hasParams ? gai.Schema.fromJson(params) : null,
+    );
+  }
+
+  gai.ToolConfig _typedToolConfig(ToolChoiceMode choice) {
+    final mode = switch (choice) {
+      ToolChoiceMode.auto => gai.FunctionCallingMode.auto,
+      ToolChoiceMode.none => gai.FunctionCallingMode.none,
+      ToolChoiceMode.required => gai.FunctionCallingMode.any,
     };
+    return gai.ToolConfig(
+      functionCallingConfig: gai.FunctionCallingConfig(mode: mode),
+    );
   }
 
   // Gemini Schema.enum only accepts TYPE_STRING values, requires non-empty
@@ -483,47 +435,77 @@ class GoogleGeminiProvider
   @override
   List<ToolCall> parseToolCalls(dynamic rawResponseOrStreamChunk) {
     if (rawResponseOrStreamChunk is! Map) return const [];
-    final candidates = rawResponseOrStreamChunk['candidates'];
-    if (candidates is! List || candidates.isEmpty) return const [];
-    final first = candidates.first;
-    if (first is! Map) return const [];
-    final content = first['content'];
-    if (content is! Map) return const [];
-    final parts = content['parts'];
-    if (parts is! List) return const [];
+    final response = gai.GenerateContentResponse.fromJson({
+      for (final entry in rawResponseOrStreamChunk.entries)
+        '${entry.key}': entry.value,
+    });
+    return _callsFromResponse(response);
+  }
+
+  List<ToolCall> _callsFromResponse(gai.GenerateContentResponse response) {
+    final candidates = response.candidates;
+    if (candidates == null || candidates.isEmpty) return const [];
+    final parts = candidates.first.content?.parts;
+    if (parts == null || parts.isEmpty) return const [];
     final calls = <ToolCall>[];
     for (final part in parts) {
-      if (part is! Map) continue;
-      final call = part['functionCall'];
-      if (call is! Map) continue;
-      final name = call['name'];
-      if (name is! String || name.isEmpty) continue;
-      final rawArgs = call['args'];
-      final args = rawArgs is Map
-          ? {for (final entry in rawArgs.entries) '${entry.key}': entry.value}
-          : const <String, dynamic>{};
-      calls.add(ToolCall(name: name, arguments: args));
+      if (part is! gai.FunctionCallPart) continue;
+      final name = part.functionCall.name;
+      if (name.isEmpty) continue;
+      final sigBytes = part.thoughtSignature;
+      final sigB64 = sigBytes != null && sigBytes.isNotEmpty
+          ? base64Encode(sigBytes)
+          : null;
+      calls.add(
+        ToolCall(
+          name: name,
+          arguments: part.functionCall.args ?? const <String, dynamic>{},
+          thoughtSignature: sigB64,
+        ),
+      );
     }
     return calls;
   }
 
-  @override
-  Object formatToolResultMessage(List<ToolResult> results) {
-    return {
-      'role': 'user',
-      'parts': [
-        for (final result in results)
-          {
-            'functionResponse': {
-              'name': result.toolName,
-              'response': {'result': result.result},
-            },
-          },
-      ],
-    };
+  List<Map<String, String>> _trailingSignaturesFromResponse(
+    gai.GenerateContentResponse response,
+  ) {
+    final candidates = response.candidates;
+    if (candidates == null || candidates.isEmpty) return const [];
+    final parts = candidates.first.content?.parts;
+    if (parts == null || parts.isEmpty) return const [];
+    final sigs = <Map<String, String>>[];
+    for (final part in parts) {
+      if (part is gai.FunctionCallPart) continue;
+      final sigBytes = part.thoughtSignature;
+      if (sigBytes != null && sigBytes.isNotEmpty) {
+        sigs.add({'key': 'thoughtSignature', 'value': base64Encode(sigBytes)});
+      }
+    }
+    return sigs;
   }
 
-  Map<String, dynamic> _body(AiRequest request, ProviderModel model) {
+  @override
+  Object formatToolResultMessage(List<ToolResult> results) {
+    return _typedToolResultContent(results).toJson();
+  }
+
+  gai.Content _typedToolResultContent(List<ToolResult> results) {
+    return gai.Content(
+      role: 'user',
+      parts: [
+        for (final result in results)
+          gai.FunctionResponsePart(
+            gai.FunctionResponse(
+              name: result.toolName,
+              response: {'result': result.result},
+            ),
+          ),
+      ],
+    );
+  }
+
+  gai.GenerateContentRequest _buildGenerateRequest(AiRequest request) {
     final systemParts = [
       for (final message in request.messages)
         if (message.role == AiRole.system) message.text.trim(),
@@ -533,128 +515,128 @@ class GoogleGeminiProvider
       for (final message in request.messages)
         if (message.role != AiRole.system) message,
     ];
-    final contents = <Map<String, dynamic>>[];
+    final contents = <gai.Content>[];
     for (var i = 0; i < nonSystem.length; i++) {
       final message = nonSystem[i];
       if (message.role == AiRole.tool) {
-        contents.add(
-          formatToolResultMessage(message.toolResults) as Map<String, dynamic>,
-        );
+        contents.add(_typedToolResultContent(message.toolResults));
         continue;
       }
       if (message.role == AiRole.assistant && message.toolCalls.isNotEmpty) {
-        contents.add({
-          'role': 'model',
-          'parts': [
-            if (message.text.isNotEmpty) {'text': message.text},
-            for (final call in message.toolCalls)
-              {
-                'functionCall': {
-                  'name': call.name,
-                  'args': call.arguments,
-                },
-              },
-          ],
-        });
+        contents.add(
+          gai.Content(
+            role: 'model',
+            parts: [
+              if (message.text.isNotEmpty) gai.TextPart(message.text),
+              for (final call in message.toolCalls)
+                gai.FunctionCallPart(
+                  gai.FunctionCall(name: call.name, args: call.arguments),
+                  thoughtSignature: _decodeSignature(call.thoughtSignature),
+                ),
+            ],
+          ),
+        );
         continue;
       }
-      final parts = <Map<String, dynamic>>[
-        {'text': message.text},
-      ];
+      final parts = <gai.Part>[gai.TextPart(message.text)];
       if (i == nonSystem.length - 1 && request.inputs.isNotEmpty) {
         for (final input in request.inputs) {
           switch (input) {
             case AiImageInput(:final bytes, :final mimeType):
-              parts.add({
-                'inlineData': {
-                  'mimeType': mimeType,
-                  'data': base64Encode(bytes),
-                },
-              });
+              parts.add(
+                gai.InlineDataPart(
+                  gai.Blob(mimeType: mimeType, data: base64Encode(bytes)),
+                ),
+              );
             case AiAudioInput(:final bytes, :final mimeType):
-              parts.add({
-                'inlineData': {
-                  'mimeType': mimeType,
-                  'data': base64Encode(bytes),
-                },
-              });
+              parts.add(
+                gai.InlineDataPart(
+                  gai.Blob(mimeType: mimeType, data: base64Encode(bytes)),
+                ),
+              );
             case AiVideoInput(:final bytes, :final mimeType)
                 when bytes != null && mimeType != null:
-              parts.add({
-                'inlineData': {
-                  'mimeType': mimeType,
-                  'data': base64Encode(bytes),
-                },
-              });
+              parts.add(
+                gai.InlineDataPart(
+                  gai.Blob(mimeType: mimeType, data: base64Encode(bytes)),
+                ),
+              );
             case AiFileInput(:final bytes, :final mimeType):
-              parts.add({
-                'inlineData': {
-                  'mimeType': mimeType,
-                  'data': base64Encode(bytes),
-                },
-              });
+              parts.add(
+                gai.InlineDataPart(
+                  gai.Blob(mimeType: mimeType, data: base64Encode(bytes)),
+                ),
+              );
             default:
               break;
           }
         }
       }
-      contents.add({
-        'role': message.role == AiRole.assistant ? 'model' : 'user',
-        'parts': parts,
-      });
+      contents.add(
+        gai.Content(
+          role: message.role == AiRole.assistant ? 'model' : 'user',
+          parts: parts,
+        ),
+      );
     }
 
-    final body = <String, dynamic>{
-      'contents': contents,
-      'generationConfig': {
-        'temperature': request.options.temperature,
-        'topP': request.options.topP,
-        if (request.options.seed > 0) 'seed': request.options.seed,
-        if (request.options.maxOutputTokens != null)
-          'maxOutputTokens': request.options.maxOutputTokens,
-      },
-    };
-    if (systemParts.isNotEmpty) {
-      body['systemInstruction'] = {
-        'parts': [
-          {'text': systemParts.join('\n\n')},
-        ],
-      };
-    }
     final includeTools =
         request.tools.isNotEmpty &&
         (request.requestedTask == null ||
             request.requestedTask == AiTaskId.textGeneration);
-    if (includeTools) {
-      body.addAll(formatTools(request.tools, choice: request.toolChoice));
-    }
-    return body;
+
+    return gai.GenerateContentRequest(
+      contents: contents,
+      systemInstruction: systemParts.isEmpty
+          ? null
+          : gai.Content(parts: [gai.TextPart(systemParts.join('\n\n'))]),
+      generationConfig: gai.GenerationConfig(
+        temperature: request.options.temperature,
+        topP: request.options.topP,
+        seed: request.options.seed > 0 ? request.options.seed : null,
+        maxOutputTokens: request.options.maxOutputTokens,
+      ),
+      tools: includeTools ? _typedTools(request.tools) : null,
+      toolConfig: includeTools ? _typedToolConfig(request.toolChoice) : null,
+    );
   }
 
-  String _extractTextParts(List parts) {
+  List<int>? _decodeSignature(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      return base64Decode(raw);
+    } on FormatException {
+      return utf8.encode(raw);
+    }
+  }
+
+  String _nonThoughtTextFromResponse(gai.GenerateContentResponse response) {
+    final candidates = response.candidates;
+    if (candidates == null || candidates.isEmpty) return '';
+    final parts = candidates.first.content?.parts;
+    if (parts == null || parts.isEmpty) return '';
     final buffer = StringBuffer();
     for (final part in parts) {
-      if (part is! Map) continue;
-      if (part['thought'] == true) continue;
-      final text = part['text'];
-      if (text is String && text.isNotEmpty) buffer.write(text);
+      if (part is gai.TextPart && part.thought != true && part.text.isNotEmpty) {
+        buffer.write(part.text);
+      }
     }
     return buffer.toString();
   }
 
-  String _textFromCompletion(Map<String, dynamic> completion) {
-    final candidates = completion['candidates'];
-    if (candidates is! List || candidates.isEmpty) {
-      throw InferenceFailedException(
-        'The provider returned no completion candidates.',
-        providerId: alias,
-      );
-    }
-    final content = candidates.first['content'];
-    if (content is! Map) return '';
-    final parts = content['parts'];
-    if (parts is! List || parts.isEmpty) return '';
-    return _extractTextParts(parts);
+  Map<String, String> _usageMetadataFromResponse(
+    gai.GenerateContentResponse response,
+  ) {
+    final usage = response.usageMetadata;
+    if (usage == null) return const {};
+    return {
+      if (usage.promptTokenCount != null)
+        'promptTokens': '${usage.promptTokenCount}',
+      if (usage.candidatesTokenCount != null)
+        'completionTokens': '${usage.candidatesTokenCount}',
+      if (usage.totalTokenCount != null)
+        'totalTokens': '${usage.totalTokenCount}',
+    };
   }
 
   @override
@@ -665,54 +647,52 @@ class GoogleGeminiProvider
     _ensureNotDisposed();
     await initialize();
     final key = _requireApiKey();
-    final client = clientFactory();
+    final client = _createClient(key, timeout: imageRequestTimeout);
     try {
       final isImagen = model.externalModelId.toLowerCase().contains('imagen');
       if (isImagen) {
-        final decoded = await postJson(
-          client,
-          _actionUri(model.externalModelId, 'predict', key: key),
-          headers: {'content-type': 'application/json'},
-          body: {
-            'instances': [
-              {'prompt': prompt},
-            ],
-            'parameters': {'sampleCount': 1},
-          },
-          timeout: imageRequestTimeout,
-        );
-        final predictions = decoded['predictions'];
-        if (predictions is List && predictions.isNotEmpty) {
-          final first = predictions.first;
-          if (first is Map) {
-            final b64 = first['bytesBase64Encoded'];
-            final mime = _string(first['mimeType']) ?? 'image/png';
-            if (b64 is String && b64.isNotEmpty) {
-              return GeneratedImage(bytes: base64Decode(b64), mimeType: mime);
+        final rawClient = clientFactory();
+        try {
+          final decoded = await postJson(
+            rawClient,
+            _actionUri(model.externalModelId, 'predict', key: key),
+            headers: {'content-type': 'application/json'},
+            body: {
+              'instances': [
+                {'prompt': prompt},
+              ],
+              'parameters': {'sampleCount': 1},
+            },
+            timeout: imageRequestTimeout,
+          );
+          final predictions = decoded['predictions'];
+          if (predictions is List && predictions.isNotEmpty) {
+            final first = predictions.first;
+            if (first is Map) {
+              final b64 = first['bytesBase64Encoded'];
+              final mime = _string(first['mimeType']) ?? 'image/png';
+              if (b64 is String && b64.isNotEmpty) {
+                return GeneratedImage(bytes: base64Decode(b64), mimeType: mime);
+              }
             }
           }
+        } finally {
+          rawClient.close();
         }
       } else {
-        final decoded = await postJson(
-          client,
-          _generateUri(model.externalModelId, key: key),
-          headers: {'content-type': 'application/json'},
-          body: {
-            'contents': [
-              {
-                'role': 'user',
-                'parts': [
-                  {'text': prompt},
-                ],
-              },
-            ],
-            'generationConfig': {
-              'responseModalities': ['TEXT', 'IMAGE'],
-            },
-          },
-          timeout: imageRequestTimeout,
+        final response = await client.models.generateContent(
+          model: model.externalModelId,
+          request: gai.GenerateContentRequest(
+            contents: [gai.Content.text(prompt)],
+            generationConfig: const gai.GenerationConfig(
+              responseModalities: [
+                gai.ResponseModality.text,
+                gai.ResponseModality.image,
+              ],
+            ),
+          ),
         );
-        final inline = _firstInlineData(decoded);
+        final inline = _firstInlineDataFromResponse(response);
         if (inline != null) {
           return GeneratedImage(
             bytes: base64Decode(inline.$1),
@@ -740,32 +720,27 @@ class GoogleGeminiProvider
     _ensureNotDisposed();
     await initialize();
     final key = _requireApiKey();
-    final client = clientFactory();
+    final client = _createClient(key);
     try {
-      final decoded = await postJson(
-        client,
-        _generateUri(model.externalModelId, key: key),
-        headers: {'content-type': 'application/json'},
-        body: {
-          'contents': [
-            {
-              'role': 'user',
-              'parts': [
-                {
-                  'text': 'Transcribe the spoken audio verbatim. Return only the transcription text.',
-                },
-                {
-                  'inlineData': {
-                    'mimeType': mimeType,
-                    'data': base64Encode(bytes),
-                  },
-                },
+      final response = await client.models.generateContent(
+        model: model.externalModelId,
+        request: gai.GenerateContentRequest(
+          contents: [
+            gai.Content(
+              role: 'user',
+              parts: [
+                const gai.TextPart(
+                  'Transcribe the spoken audio verbatim. Return only the transcription text.',
+                ),
+                gai.InlineDataPart(
+                  gai.Blob(mimeType: mimeType, data: base64Encode(bytes)),
+                ),
               ],
-            },
+            ),
           ],
-        },
+        ),
       );
-      return _textFromCompletion(decoded).trim();
+      return _nonThoughtTextFromResponse(response).trim();
     } on Object catch (error, stackTrace) {
       Error.throwWithStackTrace(_mapError(error), stackTrace);
     } finally {
@@ -781,32 +756,23 @@ class GoogleGeminiProvider
     _ensureNotDisposed();
     await initialize();
     final key = _requireApiKey();
-    final client = clientFactory();
+    final client = _createClient(key);
     try {
-      final decoded = await postJson(
-        client,
-        _generateUri(model.externalModelId, key: key),
-        headers: {'content-type': 'application/json'},
-        body: {
-          'contents': [
-            {
-              'role': 'user',
-              'parts': [
-                {'text': text},
-              ],
-            },
-          ],
-          'generationConfig': {
-            'responseModalities': ['AUDIO'],
-            'speechConfig': {
-              'voiceConfig': {
-                'prebuiltVoiceConfig': {'voiceName': 'Kore'},
-              },
-            },
-          },
-        },
+      final response = await client.models.generateContent(
+        model: model.externalModelId,
+        request: gai.GenerateContentRequest(
+          contents: [gai.Content.text(text)],
+          generationConfig: const gai.GenerationConfig(
+            responseModalities: [gai.ResponseModality.audio],
+            speechConfig: gai.SpeechConfig(
+              voiceConfig: gai.VoiceConfig(
+                prebuiltVoiceConfig: gai.PrebuiltVoiceConfig(voiceName: 'Kore'),
+              ),
+            ),
+          ),
+        ),
       );
-      final inline = _firstInlineData(decoded);
+      final inline = _firstInlineDataFromResponse(response);
       if (inline == null) {
         throw InferenceFailedException(
           'The provider did not return synthesized audio.',
@@ -852,24 +818,19 @@ class GoogleGeminiProvider
     );
   }
 
-  (String, String)? _firstInlineData(Map<String, dynamic> decoded) {
-    final candidates = decoded['candidates'];
-    if (candidates is! List) return null;
+  (String, String)? _firstInlineDataFromResponse(
+    gai.GenerateContentResponse response,
+  ) {
+    final candidates = response.candidates;
+    if (candidates == null) return null;
     for (final candidate in candidates) {
-      if (candidate is! Map) continue;
-      final content = candidate['content'];
-      if (content is! Map) continue;
-      final parts = content['parts'];
-      if (parts is! List) continue;
+      final parts = candidate.content?.parts;
+      if (parts == null) continue;
       for (final part in parts) {
-        if (part is! Map || part['thought'] == true) continue;
-        final inline = part['inlineData'] ?? part['inline_data'];
-        if (inline is! Map) continue;
-        final data = inline['data'];
-        final mime =
-            _string(inline['mimeType'] ?? inline['mime_type']) ??
-            'application/octet-stream';
-        if (data is String && data.isNotEmpty) return (data, mime);
+        if (part.thought == true) continue;
+        if (part is gai.InlineDataPart && part.inlineData.data.isNotEmpty) {
+          return (part.inlineData.data, part.inlineData.mimeType);
+        }
       }
     }
     return null;
@@ -879,19 +840,19 @@ class GoogleGeminiProvider
     final dataLength = pcm.length;
     final byteRate = sampleRate * 2;
     final header = ByteData(44)
-      ..setUint8(0, 0x52) // R
-      ..setUint8(1, 0x49) // I
-      ..setUint8(2, 0x46) // F
-      ..setUint8(3, 0x46) // F
+      ..setUint8(0, 0x52)
+      ..setUint8(1, 0x49)
+      ..setUint8(2, 0x46)
+      ..setUint8(3, 0x46)
       ..setUint32(4, 36 + dataLength, Endian.little)
-      ..setUint8(8, 0x57) // W
-      ..setUint8(9, 0x41) // A
-      ..setUint8(10, 0x56) // V
-      ..setUint8(11, 0x45) // E
-      ..setUint8(12, 0x66) // f
-      ..setUint8(13, 0x6D) // m
-      ..setUint8(14, 0x74) // t
-      ..setUint8(15, 0x20) // ' '
+      ..setUint8(8, 0x57)
+      ..setUint8(9, 0x41)
+      ..setUint8(10, 0x56)
+      ..setUint8(11, 0x45)
+      ..setUint8(12, 0x66)
+      ..setUint8(13, 0x6D)
+      ..setUint8(14, 0x74)
+      ..setUint8(15, 0x20)
       ..setUint32(16, 16, Endian.little)
       ..setUint16(20, 1, Endian.little)
       ..setUint16(22, 1, Endian.little)
@@ -899,10 +860,10 @@ class GoogleGeminiProvider
       ..setUint32(28, byteRate, Endian.little)
       ..setUint16(32, 2, Endian.little)
       ..setUint16(34, 16, Endian.little)
-      ..setUint8(36, 0x64) // d
-      ..setUint8(37, 0x61) // a
-      ..setUint8(38, 0x74) // t
-      ..setUint8(39, 0x61) // a
+      ..setUint8(36, 0x64)
+      ..setUint8(37, 0x61)
+      ..setUint8(38, 0x74)
+      ..setUint8(39, 0x61)
       ..setUint32(40, dataLength, Endian.little);
     final result = Uint8List(44 + dataLength)
       ..setRange(0, 44, header.buffer.asUint8List())
@@ -910,51 +871,50 @@ class GoogleGeminiProvider
     return result;
   }
 
-  Map<String, String> _usageMetadata(Map<String, dynamic> completion) {
-    final usage = completion['usageMetadata'];
-    if (usage is! Map) return const {};
-    return {
-      if (usage['promptTokenCount'] != null)
-        'promptTokens': '${usage['promptTokenCount']}',
-      if (usage['candidatesTokenCount'] != null)
-        'completionTokens': '${usage['candidatesTokenCount']}',
-      if (usage['totalTokenCount'] != null)
-        'totalTokens': '${usage['totalTokenCount']}',
-    };
-  }
+  String? _string(Object? value) => value is String ? value : null;
 
   void _ensureSupported(AiRequest request, ProviderModel model) {
     const AiRequestValidator().validate(request);
-    final requestedModel = request.modelId;
-    if (requestedModel != null && requestedModel != model.id) {
-      throw ProviderUnavailableException(
-        'This provider serves ${model.id}, not "$requestedModel".',
-        providerId: alias,
-      );
-    }
-    if (request.responseSchema != null) {
-      throw UnsupportedCapabilityException(
-        providerId: alias,
-        missing: const {InferenceCapability.structuredOutput},
-      );
-    }
     final missing = request.requiredCapabilities
-        .where((capability) => !model.capabilities.contains(capability))
+        .where((cap) => !model.capabilities.contains(cap))
         .toSet();
     if (missing.isNotEmpty) {
       throw UnsupportedCapabilityException(providerId: alias, missing: missing);
     }
   }
 
-  IntelligenceException _mapError(Object error) {
+  Object _mapError(Object error) {
     if (error is IntelligenceException) return error;
-    if (error is SocketException ||
-        error is TimeoutException ||
-        error is http.ClientException) {
-      return remoteTransportFailure(alias, error);
+    if (error is gai.AuthenticationException) {
+      return ProviderUnavailableException(
+        'Google Gemini rejected the configured API key.',
+        providerId: alias,
+        cause: error,
+      );
+    }
+    if (error is gai.RateLimitException) {
+      return InferenceFailedException(
+        'Google Gemini rate limit exceeded. Please retry shortly.',
+        providerId: alias,
+        cause: error,
+      );
+    }
+    if (error is gai.TimeoutException || error is TimeoutException) {
+      return InferenceFailedException(
+        'Google Gemini request timed out.',
+        providerId: alias,
+        cause: error,
+      );
+    }
+    if (error is gai.ApiException) {
+      return InferenceFailedException(
+        error.message,
+        providerId: alias,
+        cause: error,
+      );
     }
     return InferenceFailedException(
-      'The provider failed to complete the request.',
+      'Google Gemini inference failed.',
       providerId: alias,
       cause: error,
     );

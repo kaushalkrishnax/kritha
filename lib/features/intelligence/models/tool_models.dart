@@ -26,6 +26,8 @@ abstract class ToolCall with _$ToolCall {
     String? id,
     required String name,
     @Default(<String, dynamic>{}) Map<String, dynamic> arguments,
+    String? thoughtSignature,
+    Map<String, dynamic>? providerMetadata,
   }) = _ToolCall;
 
   factory ToolCall.fromJson(Map<String, dynamic> json) =>

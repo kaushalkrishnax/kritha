@@ -1,25 +1,25 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:mistralai_dart/mistralai_dart.dart' as mis;
 
+import '../../inference_provider.dart';
 import '../../intelligence_exception.dart';
+import '../../models/ai_input.dart';
 import '../../models/ai_request.dart';
 import '../../models/ai_response.dart';
 import '../../models/model_capabilities.dart';
 import '../../models/task_registry.dart';
 import '../../models/tool_models.dart';
 import '../../request_validation.dart';
-import '../../inference_provider.dart';
 import 'remote_http.dart';
 
-/// Adapter for Mistral hosted models through an OpenAI-compatible API.
-class MistralProvider
-    with ToolCallingAdapter
-    implements InferenceProvider {
+// Adapter for Mistral AI using the typed mistralai_dart SDK.
+class MistralProvider with ToolCallingAdapter implements InferenceProvider {
   static const providerAlias = 'mistral';
+  static const _defaultBaseUrl = 'https://api.mistral.ai';
 
   MistralProvider({
     required this.config,
@@ -35,10 +35,9 @@ class MistralProvider
   @override
   String get alias => config.alias;
 
-  
-
-  final ValueNotifier<EngineLifecycle> _lifecycle =
-      ValueNotifier(const EngineLifecycle.ready());
+  final ValueNotifier<EngineLifecycle> _lifecycle = ValueNotifier(
+    const EngineLifecycle.ready(),
+  );
   bool _disposed = false;
 
   @override
@@ -47,13 +46,31 @@ class MistralProvider
   @override
   bool get isInitialized => _lifecycle.value.isReady;
 
-  Uri _chatUri() => remoteUri(config.baseUrl ?? '', '/chat/completions');
+  String _baseUrl() {
+    var base = stripTrailingSlashes(config.baseUrl ?? _defaultBaseUrl);
+    if (base.isEmpty) return _defaultBaseUrl;
+    if (base.endsWith('/v1')) {
+      base = base.substring(0, base.length - 3);
+    }
+    return base;
+  }
+
+  mis.MistralClient _createClient(String credential) {
+    return mis.MistralClient(
+      config: mis.MistralConfig(
+        baseUrl: _baseUrl(),
+        authProvider: mis.ApiKeyProvider(credential),
+        timeout: requestTimeout,
+      ),
+      httpClient: clientFactory(),
+    );
+  }
 
   @override
   Future<void> initialize() async {
     _ensureNotDisposed();
     if (_lifecycle.value.isReady) return;
-    final uri = Uri.tryParse(config.baseUrl ?? '');
+    final uri = Uri.tryParse(_baseUrl());
     if (uri == null || uri.host.isEmpty) {
       _publishFailure('The provider endpoint is not a valid HTTP URL.');
       throw ProviderUnavailableException(
@@ -69,23 +86,20 @@ class MistralProvider
     _ensureSupported(request, model);
     _ensureNotDisposed();
     await initialize();
-    final credential = config.apiKey?.trim();
-    final client = clientFactory();
+    final credential = config.apiKey?.trim() ?? '';
+    final client = _createClient(credential);
     final stopwatch = Stopwatch()..start();
     try {
-      final decoded = await postJsonWithToolFallback(
-        client,
-        _chatUri(),
-        headers: remoteAuthHeaders(credential),
-        body: _body(request, model),
+      final response = await client.chat.create(
+        request: _buildRequest(request, model),
       );
       stopwatch.stop();
       return AiResponse(
-        text: _textFromCompletion(decoded),
+        text: response.text ?? '',
         modelId: model.id,
         latency: stopwatch.elapsed,
-        toolCalls: parseToolCalls(decoded),
-        metadata: _usageMetadata(decoded),
+        toolCalls: _callsFromSdk(response.toolCalls),
+        metadata: _usageMetadata(response.usage),
       );
     } on Object catch (error, stackTrace) {
       stopwatch.stop();
@@ -100,25 +114,40 @@ class MistralProvider
     _ensureSupported(request, model);
     _ensureNotDisposed();
     await initialize();
-    final credential = config.apiKey?.trim();
-    final client = clientFactory();
+    final credential = config.apiKey?.trim() ?? '';
+    final client = _createClient(credential);
     final stopwatch = Stopwatch()..start();
     final buffer = StringBuffer();
-    final accumulator = OpenAiToolCallAccumulator();
+    final pendingCalls = <int, _PendingMistralToolCall>{};
     try {
-      await for (final event in streamJsonWithToolFallback(
-        client,
-        _chatUri(),
-        headers: remoteAuthHeaders(credential, stream: true),
-        body: _body(request, model, stream: true),
+      await for (final chunk in client.chat.createStream(
+        request: _buildRequest(request, model),
       )) {
-        final choices = event['choices'];
-        if (choices is! List || choices.isEmpty) continue;
-        final delta = choices.first['delta'];
-        if (delta is! Map) continue;
-        accumulator.addDelta(delta);
-        final text = delta['content'];
-        if (text is! String || text.isEmpty) continue;
+        final choices = chunk.choices;
+        if (choices.isEmpty) continue;
+        final delta = choices.first.delta;
+        final rawCalls = delta.toolCalls;
+        if (rawCalls != null) {
+          for (var i = 0; i < rawCalls.length; i++) {
+            final tc = rawCalls[i];
+            final idx = tc.index ?? i;
+            final entry = pendingCalls.putIfAbsent(
+              idx,
+              _PendingMistralToolCall.new,
+            );
+            if (tc.id.isNotEmpty) entry.id = tc.id;
+            if (tc.function.name.isNotEmpty) entry.name ??= tc.function.name;
+            if (tc.function.arguments.isNotEmpty) {
+              entry.arguments.write(tc.function.arguments);
+            }
+          }
+        }
+        final content = delta.content;
+        final text = switch (content) {
+          mis.MessageTextContent(:final text) => text,
+          _ => null,
+        };
+        if (text == null || text.isEmpty) continue;
         buffer.write(text);
         yield AiResponse(
           text: buffer.toString(),
@@ -126,13 +155,28 @@ class MistralProvider
           latency: stopwatch.elapsed,
         );
       }
-      if (accumulator.hasToolCalls) {
-        yield AiResponse(
-          text: buffer.toString(),
-          modelId: model.id,
-          latency: stopwatch.elapsed,
-          toolCalls: accumulator.build(),
-        );
+      if (pendingCalls.isNotEmpty) {
+        final keys = pendingCalls.keys.toList()..sort();
+        final calls = [
+          for (final key in keys)
+            if (pendingCalls[key]!.name != null &&
+                pendingCalls[key]!.name!.isNotEmpty)
+              ToolCall(
+                id: pendingCalls[key]!.id,
+                name: pendingCalls[key]!.name!,
+                arguments: decodeToolArguments(
+                  pendingCalls[key]!.arguments.toString(),
+                ),
+              ),
+        ];
+        if (calls.isNotEmpty) {
+          yield AiResponse(
+            text: buffer.toString(),
+            modelId: model.id,
+            latency: stopwatch.elapsed,
+            toolCalls: calls,
+          );
+        }
       }
     } on Object catch (error, stackTrace) {
       Error.throwWithStackTrace(_mapError(error), stackTrace);
@@ -145,22 +189,12 @@ class MistralProvider
   @override
   Future<List<DiscoveredModel>> discoverModels() async {
     await initialize();
-    final client = clientFactory();
-    final credential = config.apiKey?.trim();
+    final credential = config.apiKey?.trim() ?? '';
+    final client = _createClient(credential);
     try {
-      final base = stripTrailingSlashes(config.baseUrl ?? '');
-      final response = await client
-          .get(remoteUri(base, '/models'), headers: remoteAuthHeaders(credential))
-          .timeout(requestTimeout);
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw StateError(
-          'Mistral model discovery returned HTTP ${response.statusCode}.',
-        );
-      }
-      final decoded = jsonDecode(response.body);
-      final rows = _listRows(decoded);
+      final list = await client.models.list();
       return [
-        for (final row in rows) ..._normalize(row),
+        for (final row in list.data) ..._normalizeSdkModel(row),
       ];
     } finally {
       client.close();
@@ -171,30 +205,23 @@ class MistralProvider
   Future<ProviderTestResult> test() async {
     try {
       await initialize();
-      final client = clientFactory();
-      final credential = config.apiKey?.trim();
+      final credential = config.apiKey?.trim() ?? '';
+      final client = _createClient(credential);
       try {
-        final base = stripTrailingSlashes(config.baseUrl ?? '');
-        final response = await client
-            .get(remoteUri(base, '/models'), headers: remoteAuthHeaders(credential))
-            .timeout(requestTimeout);
-        if (response.statusCode >= 200 && response.statusCode < 300) {
-          return const ProviderTestResult(
-            ok: true,
-            message: 'Mistral endpoint is reachable.',
-          );
-        }
-        return ProviderTestResult(
-          ok: false,
-          message: 'The endpoint returned HTTP ${response.statusCode}.',
+        await client.models.list();
+        return const ProviderTestResult(
+          ok: true,
+          message: 'Mistral endpoint is reachable.',
         );
       } finally {
         client.close();
       }
-    } on Object {
-      return const ProviderTestResult(
+    } on Object catch (error) {
+      return ProviderTestResult(
         ok: false,
-        message: 'The Mistral endpoint could not be reached.',
+        message: error is mis.ApiException
+            ? 'The endpoint returned HTTP ${error.statusCode}.'
+            : 'The Mistral endpoint could not be reached.',
       );
     }
   }
@@ -206,143 +233,240 @@ class MistralProvider
     _lifecycle.value = const EngineLifecycle(EngineLifecycleStage.disposed);
   }
 
-  List<Map> _listRows(Object? decoded) {
-    if (decoded is! Map) return const [];
-    final data = decoded['data'];
-    if (data is List) return data.whereType<Map>().toList();
-    return const [];
-  }
-
-  Iterable<DiscoveredModel> _normalize(Map row) {
-    final id = _string(row['id']) ?? _string(row['name']);
-    if (id == null || id.trim().isEmpty) return const [];
-    final capabilities = <InferenceCapability>{};
+  Iterable<DiscoveredModel> _normalizeSdkModel(mis.Model row) {
+    final id = row.id;
+    if (id.trim().isEmpty) return const [];
+    final lower = id.toLowerCase();
     final tasks = <TaskDeclaration>{};
-    final caps = row['capabilities'];
-    if (caps is Map) {
-      if (caps['completion_chat'] == true || caps['vision'] == true) {
-        tasks.add(declarationFromPipelineTag('text-generation',
-                source: TaskMetadataSource.provider)!);
-        capabilities.add(InferenceCapability.textGeneration);
+    final capabilities = <InferenceCapability>{};
+
+    void addTask(String pipelineTag) {
+      final declaration = declarationFromPipelineTag(
+        pipelineTag,
+        source: TaskMetadataSource.provider,
+      );
+      if (declaration == null) return;
+      if (!tasks.any((t) => t.task == declaration.task)) {
+        tasks.add(declaration);
       }
-      if (caps['vision'] == true) {
-        tasks.add(declarationFromPipelineTag('image-text-to-text',
-                source: TaskMetadataSource.provider)!);
-        capabilities.add(InferenceCapability.imageInput);
+      capabilities.addAll(capabilitiesForTask(declaration.task));
+    }
+
+    if (lower.contains('embed')) {
+      addTask('feature-extraction');
+    } else {
+      addTask('text-generation');
+      final caps = row.capabilities;
+      if (caps.vision == true ||
+          lower.contains('pixtral') ||
+          lower.contains('vision')) {
+        addTask('image-text-to-text');
+      }
+      if (caps.audio == true || lower.contains('voxtral')) {
+        addTask('audio-classification');
       }
     }
-    if (id.toLowerCase().contains('embed')) {
-      tasks.add(declarationFromPipelineTag('feature-extraction',
-              source: TaskMetadataSource.provider)!);
-    }
-    if (tasks.isEmpty) {
-      tasks.add(declarationFromPipelineTag('text-generation',
-              source: TaskMetadataSource.provider)!);
-      capabilities.add(InferenceCapability.textGeneration);
-    }
+
     return [
       DiscoveredModel(
         externalModelId: id,
-        displayName: _string(row['name']) ?? id,
+        displayName: (row.name != null && row.name!.isNotEmpty) ? row.name! : id,
         capabilities: capabilities,
         tasks: List.unmodifiable(tasks),
       ),
     ];
   }
 
-  String? _string(Object? value) => value is String ? value : null;
-
   @override
   Map<String, dynamic> formatTools(
     List<ToolDefinition> tools, {
     ToolChoiceMode choice = ToolChoiceMode.auto,
-  }) => openAiFormatTools(tools, choice: choice, requiredChoice: 'any');
+  }) {
+    if (tools.isEmpty) return const {};
+    return {
+      'tools': [
+        for (final tool in _typedTools(tools)) tool.toJson(),
+      ],
+      'tool_choice': _typedToolChoice(choice).toJson(),
+    };
+  }
+
+  List<mis.Tool> _typedTools(List<ToolDefinition> tools) {
+    return [
+      for (final tool in tools)
+        mis.Tool.function(
+          name: tool.name,
+          description: tool.description,
+          parameters: tool.parameters,
+        ),
+    ];
+  }
+
+  mis.ToolChoice _typedToolChoice(ToolChoiceMode choice) {
+    return switch (choice) {
+      ToolChoiceMode.auto => const mis.ToolChoiceAuto(),
+      ToolChoiceMode.none => const mis.ToolChoiceNone(),
+      ToolChoiceMode.required => const mis.ToolChoiceAny(),
+    };
+  }
 
   @override
   List<ToolCall> parseToolCalls(dynamic rawResponseOrStreamChunk) =>
       openAiParseToolCalls(rawResponseOrStreamChunk);
 
+  List<ToolCall> _callsFromSdk(List<mis.ToolCall> sdkCalls) {
+    return [
+      for (final call in sdkCalls)
+        ToolCall(
+          id: call.id.isNotEmpty ? call.id : null,
+          name: call.function.name,
+          arguments: decodeToolArguments(call.function.arguments),
+        ),
+    ];
+  }
+
   @override
   Object formatToolResultMessage(List<ToolResult> results) =>
       openAiFormatToolResultMessages(results);
 
-  Map<String, dynamic> _body(AiRequest request, ProviderModel model,
-      {bool stream = false}) {
+  mis.ChatCompletionRequest _buildRequest(
+    AiRequest request,
+    ProviderModel model,
+  ) {
+    final system = [
+      for (final message in request.messages)
+        if (message.role == AiRole.system) message.text.trim(),
+    ].where((text) => text.isNotEmpty).join('\n\n');
+    final nonSystem = [
+      for (final message in request.messages)
+        if (message.role != AiRole.system) message,
+    ];
+    final images = [
+      for (final input in request.inputs)
+        if (input is AiImageInput) input,
+    ];
+    final messages = <mis.ChatMessage>[
+      if (system.isNotEmpty) mis.ChatMessage.system(system),
+    ];
+    for (var i = 0; i < nonSystem.length; i++) {
+      final message = nonSystem[i];
+      if (message.role == AiRole.tool) {
+        for (final result in message.toolResults) {
+          messages.add(
+            mis.ChatMessage.tool(
+              toolCallId: result.toolCallId ?? result.toolName,
+              name: result.toolName,
+              content: jsonEncode(result.result),
+            ),
+          );
+        }
+        continue;
+      }
+      if (message.role == AiRole.assistant && message.toolCalls.isNotEmpty) {
+        messages.add(
+          mis.ChatMessage.assistant(
+            message.text.isEmpty ? null : message.text,
+            toolCalls: [
+              for (var j = 0; j < message.toolCalls.length; j++)
+                mis.ToolCall(
+                  id: message.toolCalls[j].id ?? 'call_${i}_$j',
+                  function: mis.FunctionCall(
+                    name: message.toolCalls[j].name,
+                    arguments: jsonEncode(message.toolCalls[j].arguments),
+                  ),
+                ),
+            ],
+          ),
+        );
+        continue;
+      }
+      if (i == nonSystem.length - 1 && images.isNotEmpty) {
+        messages.add(
+          mis.ChatMessage.userMultimodal([
+            mis.ContentPart.text(message.text),
+            for (final image in images)
+              mis.ContentPart.imageUrl(
+                'data:${image.mimeType};base64,${base64Encode(image.bytes)}',
+              ),
+          ]),
+        );
+      } else {
+        messages.add(
+          message.role == AiRole.assistant
+              ? mis.ChatMessage.assistant(message.text)
+              : mis.ChatMessage.user(message.text),
+        );
+      }
+    }
+
     final includeTools =
         request.tools.isNotEmpty &&
         (request.requestedTask == null ||
             request.requestedTask == AiTaskId.textGeneration);
-    return {
-      'model': model.externalModelId,
-      'messages': openAiChatMessages(request),
-      'temperature': request.options.temperature,
-      'top_p': request.options.topP,
-      if (request.options.seed > 0) 'seed': request.options.seed,
-      if (request.options.maxOutputTokens != null)
-        'max_tokens': request.options.maxOutputTokens,
-      if (includeTools)
-        ...formatTools(request.tools, choice: request.toolChoice),
-      if (stream) 'stream': true,
-    };
+
+    return mis.ChatCompletionRequest(
+      model: model.externalModelId,
+      messages: messages,
+      temperature: request.options.temperature,
+      topP: request.options.topP,
+      randomSeed: request.options.seed > 0 ? request.options.seed : null,
+      maxTokens: request.options.maxOutputTokens,
+      tools: includeTools ? _typedTools(request.tools) : null,
+      toolChoice: includeTools ? _typedToolChoice(request.toolChoice) : null,
+    );
   }
 
-  String _textFromCompletion(Map<String, dynamic> completion) {
-    final choices = completion['choices'];
-    if (choices is! List || choices.isEmpty) {
-      throw InferenceFailedException(
-        'The provider returned no completion choices.',
-        providerId: alias,
-      );
-    }
-    final message = choices.first['message'];
-    final content = message is Map ? message['content'] : null;
-    return content is String ? content : '';
-  }
-
-  Map<String, String> _usageMetadata(Map<String, dynamic> completion) {
-    final usage = completion['usage'];
-    if (usage is! Map) return const {};
+  Map<String, String> _usageMetadata(mis.UsageInfo? usage) {
+    if (usage == null) return const {};
     return {
-      if (usage['prompt_tokens'] != null)
-        'promptTokens': '${usage['prompt_tokens']}',
-      if (usage['completion_tokens'] != null)
-        'completionTokens': '${usage['completion_tokens']}',
-      if (usage['total_tokens'] != null) 'totalTokens': '${usage['total_tokens']}',
+      'promptTokens': '${usage.promptTokens}',
+      'completionTokens': '${usage.completionTokens}',
+      'totalTokens': '${usage.totalTokens}',
     };
   }
 
   void _ensureSupported(AiRequest request, ProviderModel model) {
     const AiRequestValidator().validate(request);
-    final requestedModel = request.modelId;
-    if (requestedModel != null && requestedModel != model.id) {
-      throw ProviderUnavailableException(
-        'This provider serves ${model.id}, not "$requestedModel".',
-        providerId: alias,
-      );
-    }
-    if (request.responseSchema != null) {
-      throw UnsupportedCapabilityException(
-        providerId: alias,
-        missing: const {InferenceCapability.structuredOutput},
-      );
-    }
     final missing = request.requiredCapabilities
-        .where((capability) => !model.capabilities.contains(capability))
+        .where((cap) => !model.capabilities.contains(cap))
         .toSet();
     if (missing.isNotEmpty) {
       throw UnsupportedCapabilityException(providerId: alias, missing: missing);
     }
   }
 
-  IntelligenceException _mapError(Object error) {
+  Object _mapError(Object error) {
     if (error is IntelligenceException) return error;
-    if (error is SocketException ||
-        error is TimeoutException ||
-        error is http.ClientException) {
-      return remoteTransportFailure(alias, error);
+    if (error is mis.AuthenticationException) {
+      return ProviderUnavailableException(
+        'Mistral rejected the configured API key.',
+        providerId: alias,
+        cause: error,
+      );
+    }
+    if (error is mis.RateLimitException) {
+      return InferenceFailedException(
+        'Mistral rate limit exceeded. Please retry shortly.',
+        providerId: alias,
+        cause: error,
+      );
+    }
+    if (error is mis.TimeoutException || error is TimeoutException) {
+      return InferenceFailedException(
+        'Mistral request timed out.',
+        providerId: alias,
+        cause: error,
+      );
+    }
+    if (error is mis.ApiException) {
+      return InferenceFailedException(
+        error.message,
+        providerId: alias,
+        cause: error,
+      );
     }
     return InferenceFailedException(
-      'The provider failed to complete the request.',
+      'Mistral inference failed.',
       providerId: alias,
       cause: error,
     );
@@ -364,4 +488,10 @@ class MistralProvider
       );
     }
   }
+}
+
+class _PendingMistralToolCall {
+  String? id;
+  String? name;
+  final StringBuffer arguments = StringBuffer();
 }

@@ -17,6 +17,7 @@ abstract class AiMessage with _$AiMessage {
     @Default('') String text,
     @Default(<ToolCall>[]) List<ToolCall> toolCalls,
     @Default(<ToolResult>[]) List<ToolResult> toolResults,
+    @Default(<String, dynamic>{}) Map<String, dynamic> providerMetadata,
   }) = _AiMessage;
 
   factory AiMessage.fromJson(Map<String, dynamic> json) =>
@@ -28,8 +29,16 @@ abstract class AiMessage with _$AiMessage {
   factory AiMessage.user(String text) =>
       AiMessage(role: AiRole.user, text: text);
 
-  factory AiMessage.assistant(String text, {List<ToolCall> toolCalls = const []}) =>
-      AiMessage(role: AiRole.assistant, text: text, toolCalls: toolCalls);
+  factory AiMessage.assistant(
+    String text, {
+    List<ToolCall> toolCalls = const [],
+    Map<String, dynamic> providerMetadata = const {},
+  }) => AiMessage(
+    role: AiRole.assistant,
+    text: text,
+    toolCalls: toolCalls,
+    providerMetadata: providerMetadata,
+  );
 
   factory AiMessage.tool(List<ToolResult> results) =>
       AiMessage(role: AiRole.tool, toolResults: results);

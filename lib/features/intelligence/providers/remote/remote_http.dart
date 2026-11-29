@@ -259,9 +259,14 @@ List<Map<String, dynamic>> openAiChatMessages(AiRequest request) {
       continue;
     }
     if (message.role == AiRole.assistant && message.toolCalls.isNotEmpty) {
+      final reasoningContent = message.providerMetadata['reasoning_content'];
+      final reasoning = message.providerMetadata['reasoning'];
       result.add({
         'role': 'assistant',
         if (message.text.isNotEmpty) 'content': message.text,
+        if (reasoningContent is String && reasoningContent.isNotEmpty)
+          'reasoning_content': reasoningContent,
+        if (reasoning is String && reasoning.isNotEmpty) 'reasoning': reasoning,
         'tool_calls': [
           for (var j = 0; j < message.toolCalls.length; j++)
             {
@@ -402,10 +407,22 @@ List<ToolCall> openAiParseToolCalls(dynamic rawResponseOrChunk) {
 // Accumulates OpenAI-compatible SSE delta.tool_calls chunks by index.
 class OpenAiToolCallAccumulator {
   final Map<int, _PendingOpenAiToolCall> _pending = {};
+  final StringBuffer _reasoningContent = StringBuffer();
+  final StringBuffer _reasoning = StringBuffer();
 
   bool get hasToolCalls => _pending.isNotEmpty;
 
+  Map<String, dynamic> get reasoningMetadata => {
+    if (_reasoningContent.isNotEmpty)
+      'reasoning_content': _reasoningContent.toString(),
+    if (_reasoning.isNotEmpty) 'reasoning': _reasoning.toString(),
+  };
+
   void addDelta(Map<dynamic, dynamic> delta) {
+    final rc = delta['reasoning_content'];
+    if (rc is String && rc.isNotEmpty) _reasoningContent.write(rc);
+    final r = delta['reasoning'];
+    if (r is String && r.isNotEmpty) _reasoning.write(r);
     final rawCalls = delta['tool_calls'];
     if (rawCalls is! List) return;
     for (final item in rawCalls) {
@@ -436,6 +453,22 @@ class OpenAiToolCallAccumulator {
           ),
     ];
   }
+}
+
+Map<String, dynamic> openAiProviderMetadata(dynamic rawResponse) {
+  if (rawResponse is! Map) return const {};
+  final choices = rawResponse['choices'];
+  if (choices is! List || choices.isEmpty) return const {};
+  final first = choices.first;
+  if (first is! Map) return const {};
+  final message = first['message'];
+  if (message is! Map) return const {};
+  final rc = message['reasoning_content'];
+  final r = message['reasoning'];
+  return {
+    if (rc is String && rc.isNotEmpty) 'reasoning_content': rc,
+    if (r is String && r.isNotEmpty) 'reasoning': r,
+  };
 }
 
 class _PendingOpenAiToolCall {

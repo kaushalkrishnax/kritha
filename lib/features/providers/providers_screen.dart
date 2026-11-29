@@ -6,6 +6,7 @@ import '../../core/theme.dart';
 import '../../data/app_database.dart';
 import '../../widgets/back_navigation.dart';
 import '../../widgets/create_popup.dart';
+import '../../widgets/kritha_form_field.dart';
 import '../../widgets/skeleton.dart';
 import '../intelligence/providers/providers.dart';
 import '../models/widgets/workspace_header.dart';
@@ -614,48 +615,26 @@ class _ProviderConfigDialogState extends ConsumerState<_ProviderConfigDialog> {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (isCustom) ...[
-              const _FieldLabel('API URL'),
-              SizedBox(height: KrithaSpacing.s6),
-              TextField(
+              KrithaFormField(
+                label: 'API URL',
                 controller: _baseUrl,
-                autocorrect: false,
-                decoration: _customDecoration(
-                  hintText: 'https://api.example.com/v1',
-                ),
+                keyboardType: TextInputType.url,
               ),
-              SizedBox(height: KrithaSpacing.s14),
+              SizedBox(height: KrithaSpacing.s12),
             ],
-            const _FieldLabel('API key'),
-            SizedBox(height: KrithaSpacing.s6),
-            TextField(
+            KrithaFormField(
+              label: widget.configuration.hasCredential
+                  ? 'API key (leave blank to keep saved)'
+                  : 'API key',
               controller: _apiKey,
               obscureText: true,
-              autocorrect: false,
-              enableSuggestions: false,
-              decoration: _customDecoration(
-                hintText: widget.configuration.hasCredential
-                    ? 'Leave blank to keep the saved API key'
-                    : 'Paste an API key',
-              ),
             ),
-            SizedBox(height: KrithaSpacing.s14),
-            const _FieldLabel('Alias'),
-            SizedBox(height: KrithaSpacing.s6),
-            TextField(
+            SizedBox(height: KrithaSpacing.s12),
+            KrithaFormField(
+              label: 'Alias',
               controller: _alias,
-              autocorrect: false,
-              decoration: _aliasDecoration(),
+              errorText: _aliasError,
             ),
-            if (_aliasError != null) ...[
-              SizedBox(height: KrithaSpacing.s4),
-              Text(
-                _aliasError!,
-                style: TextStyle(
-                  fontSize: KrithaText.sizeXs,
-                  color: KrithaColors.error,
-                ),
-              ),
-            ],
             if (_error != null) ...[
               SizedBox(height: KrithaSpacing.s8),
               Text(
@@ -695,64 +674,7 @@ class _ProviderConfigDialogState extends ConsumerState<_ProviderConfigDialog> {
     );
   }
 
-  InputDecoration _aliasDecoration() {
-    final hasError = _aliasError != null;
-    final errorBorder = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(KrithaRadius.base),
-      borderSide: BorderSide(color: KrithaColors.error),
-    );
-    return InputDecoration(
-      hintText: 'Unique provider alias',
-      filled: true,
-      fillColor: KrithaColors.bgPrimary,
-      contentPadding: EdgeInsets.symmetric(
-        horizontal: KrithaSpacing.s12,
-        vertical: KrithaSpacing.s12,
-      ),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(KrithaRadius.base),
-        borderSide: BorderSide(color: KrithaColors.borderSubtle),
-      ),
-      enabledBorder: hasError
-          ? errorBorder
-          : OutlineInputBorder(
-              borderRadius: BorderRadius.circular(KrithaRadius.base),
-              borderSide: BorderSide(color: KrithaColors.borderSubtle),
-            ),
-      focusedBorder: hasError
-          ? errorBorder
-          : OutlineInputBorder(
-              borderRadius: BorderRadius.circular(KrithaRadius.base),
-              borderSide: BorderSide(color: KrithaColors.borderAccent),
-            ),
-      errorBorder: errorBorder,
-      focusedErrorBorder: errorBorder,
-    );
-  }
 
-  InputDecoration _customDecoration({required String hintText}) {
-    return InputDecoration(
-      hintText: hintText,
-      filled: true,
-      fillColor: KrithaColors.bgPrimary,
-      contentPadding: EdgeInsets.symmetric(
-        horizontal: KrithaSpacing.s12,
-        vertical: KrithaSpacing.s12,
-      ),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(KrithaRadius.base),
-        borderSide: BorderSide(color: KrithaColors.borderSubtle),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(KrithaRadius.base),
-        borderSide: BorderSide(color: KrithaColors.borderSubtle),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(KrithaRadius.base),
-        borderSide: BorderSide(color: KrithaColors.borderAccent),
-      ),
-    );
-  }
 }
 
 class _CustomProviderDialog extends ConsumerStatefulWidget {
@@ -848,54 +770,22 @@ class _CustomProviderDialogState extends ConsumerState<_CustomProviderDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            const _FieldLabel('API URL'),
-            SizedBox(height: KrithaSpacing.s6),
-            TextField(
+            KrithaFormField(
+              label: 'API URL',
               controller: _baseUrl,
-              autocorrect: false,
-              decoration: _customDecoration(
-                hintText: 'https://api.example.com/v1',
-              ),
+              keyboardType: TextInputType.url,
             ),
-            SizedBox(height: KrithaSpacing.s14),
-            const _FieldLabel('API key'),
-            SizedBox(height: KrithaSpacing.s6),
-            TextField(
+            SizedBox(height: KrithaSpacing.s12),
+            KrithaFormField(
+              label: 'API key (optional)',
               controller: _apiKey,
               obscureText: true,
-              autocorrect: false,
-              enableSuggestions: false,
-              decoration: _customDecoration(
-                hintText: 'Paste an API key (optional)',
-              ),
             ),
-            SizedBox(height: KrithaSpacing.s14),
-            const _FieldLabel('Alias'),
-            SizedBox(height: KrithaSpacing.s6),
-            TextField(
+            SizedBox(height: KrithaSpacing.s12),
+            KrithaFormField(
+              label: 'Alias',
               controller: _alias,
-              autocorrect: false,
-              decoration: _aliasDecoration(),
-            ),
-            if (_aliasError != null) ...[
-              SizedBox(height: KrithaSpacing.s4),
-              Text(
-                _aliasError!,
-                style: TextStyle(
-                  fontSize: KrithaText.sizeXs,
-                  color: KrithaColors.error,
-                ),
-              ),
-            ],
-            SizedBox(height: KrithaSpacing.s6),
-            Text(
-              'The alias identifies this provider in lists. Model IDs are '
-              'kept exactly as the API returns them.',
-              style: TextStyle(
-                fontSize: KrithaText.size2xs,
-                color: KrithaColors.textMuted,
-                height: 1.4,
-              ),
+              errorText: _aliasError,
             ),
             if (_error != null) ...[
               SizedBox(height: KrithaSpacing.s8),
@@ -913,64 +803,7 @@ class _CustomProviderDialogState extends ConsumerState<_CustomProviderDialog> {
     );
   }
 
-  InputDecoration _aliasDecoration() {
-    final hasError = _aliasError != null;
-    final errorBorder = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(KrithaRadius.base),
-      borderSide: BorderSide(color: KrithaColors.error),
-    );
-    return InputDecoration(
-      hintText: 'Derived from the URL when left empty',
-      filled: true,
-      fillColor: KrithaColors.bgPrimary,
-      contentPadding: EdgeInsets.symmetric(
-        horizontal: KrithaSpacing.s12,
-        vertical: KrithaSpacing.s12,
-      ),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(KrithaRadius.base),
-        borderSide: BorderSide(color: KrithaColors.borderSubtle),
-      ),
-      enabledBorder: hasError
-          ? errorBorder
-          : OutlineInputBorder(
-              borderRadius: BorderRadius.circular(KrithaRadius.base),
-              borderSide: BorderSide(color: KrithaColors.borderSubtle),
-            ),
-      focusedBorder: hasError
-          ? errorBorder
-          : OutlineInputBorder(
-              borderRadius: BorderRadius.circular(KrithaRadius.base),
-              borderSide: BorderSide(color: KrithaColors.borderAccent),
-            ),
-      errorBorder: errorBorder,
-      focusedErrorBorder: errorBorder,
-    );
-  }
 
-  InputDecoration _customDecoration({required String hintText}) {
-    return InputDecoration(
-      hintText: hintText,
-      filled: true,
-      fillColor: KrithaColors.bgPrimary,
-      contentPadding: EdgeInsets.symmetric(
-        horizontal: KrithaSpacing.s12,
-        vertical: KrithaSpacing.s12,
-      ),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(KrithaRadius.base),
-        borderSide: BorderSide(color: KrithaColors.borderSubtle),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(KrithaRadius.base),
-        borderSide: BorderSide(color: KrithaColors.borderSubtle),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(KrithaRadius.base),
-        borderSide: BorderSide(color: KrithaColors.borderAccent),
-      ),
-    );
-  }
 }
 
 class _DeleteProviderDialog extends ConsumerStatefulWidget {
@@ -1053,23 +886,6 @@ class _DeleteProviderDialogState extends ConsumerState<_DeleteProviderDialog> {
   }
 }
 
-class _FieldLabel extends StatelessWidget {
-  const _FieldLabel(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      text,
-      style: TextStyle(
-        fontSize: KrithaText.sizeXs,
-        fontWeight: FontWeight.w600,
-        color: KrithaColors.textSecondary,
-      ),
-    );
-  }
-}
 
 class _ErrorCard extends StatelessWidget {
   const _ErrorCard({required this.message, required this.onRetry});

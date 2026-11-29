@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../models/model_record.dart';
+import '../../widgets/kritha_form_field.dart';
 import '../intelligence/models/task_registry.dart';
 import '../intelligence/providers/provider.dart';
 import '../intelligence/providers/providers.dart';
@@ -261,6 +262,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
         DiscoveredModel(externalModelId: 'mistral-large-latest', displayName: 'Mistral Large'),
         DiscoveredModel(externalModelId: 'mistral-small-latest', displayName: 'Mistral Small'),
       ],
+      'openrouter' => const [
+        DiscoveredModel(externalModelId: 'openai/gpt-4o', displayName: 'GPT-4o (OpenRouter)'),
+        DiscoveredModel(externalModelId: 'anthropic/claude-sonnet-4', displayName: 'Claude Sonnet 4 (OpenRouter)'),
+      ],
       _ => const [],
     };
   }
@@ -467,6 +472,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                   ),
                   DropdownMenuItem(value: 'xai', child: Text('xAI')),
                   DropdownMenuItem(value: 'mistral', child: Text('Mistral')),
+                  DropdownMenuItem(
+                    value: 'openrouter',
+                    child: Text('OpenRouter'),
+                  ),
                 ],
                 onChanged: (value) {
                   if (value == null) return;
@@ -525,14 +534,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                   ),
                 ),
               ] else ...[
-                TextField(
+                KrithaFormField(
+                  label: 'API Key',
                   controller: _apiKeyController,
                   obscureText: true,
-                  decoration: InputDecoration(
-                    labelText: 'API Key',
-                    hintText: 'Paste your API key',
-                    errorText: _providerError,
-                  ),
+                  errorText: _providerError,
                 ),
               ],
               SizedBox(height: KrithaSpacing.s24),

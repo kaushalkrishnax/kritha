@@ -86,6 +86,7 @@ class XaiProvider
         latency: stopwatch.elapsed,
         toolCalls: parseToolCalls(decoded),
         metadata: _usageMetadata(decoded),
+        providerMetadata: openAiProviderMetadata(decoded),
       );
     } on Object catch (error, stackTrace) {
       stopwatch.stop();
@@ -132,6 +133,7 @@ class XaiProvider
           modelId: model.id,
           latency: stopwatch.elapsed,
           toolCalls: accumulator.build(),
+          providerMetadata: accumulator.reasoningMetadata,
         );
       }
     } on Object catch (error, stackTrace) {

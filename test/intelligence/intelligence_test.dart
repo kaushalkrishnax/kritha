@@ -812,15 +812,19 @@ void main() {
         final client = MockClient((request) async {
           return http.Response(
             jsonEncode({
+              'has_more': false,
               'data': [
                 {
                   'id': 'claude-sonnet-4-20250514',
                   'display_name': 'Claude Sonnet 4',
+                  'created_at': '2025-05-14T00:00:00Z',
+                  'type': 'model',
                 },
                 {
                   'id': 'claude-3-5-sonnet-latest',
                   'display_name': 'Claude 3.5 Sonnet',
-                  'capabilities': {'image_input': true},
+                  'created_at': '2024-10-22T00:00:00Z',
+                  'type': 'model',
                 },
               ],
             }),
