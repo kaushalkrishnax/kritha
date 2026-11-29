@@ -7,12 +7,17 @@ import 'package:hugeicons/hugeicons.dart';
 
 import '../../../core/responsive.dart';
 import '../../../core/theme.dart';
+import '../../../data/app_database.dart';
+import '../../../models/chat_activity.dart';
 import '../../../models/chat_message.dart';
 import '../../../widgets/context_menu.dart';
+import '../../intelligence/providers/providers.dart';
 import '../chat_controller.dart';
 import '../speech_playback_controller.dart';
+import 'activity_card.dart';
 import 'attachment_view.dart';
 import 'composer/composer_controller.dart';
+import 'composer/tool_mention_helper.dart';
 import 'markdown_view.dart';
 import 'response_actions.dart';
 
@@ -23,6 +28,8 @@ class MessageList extends StatelessWidget {
     required this.sending,
     this.generatingImage = false,
     required this.streamingText,
+    this.streamingSegments = const <ChatSegment>[],
+    this.onToggleStreamingActivity,
     required this.failure,
     required this.onRetry,
     required this.scrollController,
@@ -36,6 +43,10 @@ class MessageList extends StatelessWidget {
 
   /// Partial assistant text for the in-flight reply, if any.
   final String? streamingText;
+
+  /// Ordered multi-turn activities and response text blocks while streaming.
+  final List<ChatSegment> streamingSegments;
+  final ValueChanged<String>? onToggleStreamingActivity;
 
   /// Failure for the last reply, when one was not produced.
   final ChatFailure? failure;
@@ -90,9 +101,14 @@ class MessageList extends StatelessWidget {
               final partial = streamingText;
               if (generatingImage && (partial == null || partial.isEmpty)) {
                 item = const _ImageGeneratingCard();
+              } else if (streamingSegments.isNotEmpty) {
+                item = _StreamingTimeline(
+                  segments: streamingSegments,
+                  onToggleActivity: onToggleStreamingActivity,
+                );
               } else {
                 item = partial == null || partial.isEmpty
-                    ? _ThinkingRow()
+                    ? const WorkingIndicatorRow()
                     : _StreamingMessage(text: partial);
               }
             } else {
@@ -125,14 +141,19 @@ class _UserMessage extends ConsumerWidget {
   final ChatMessage message;
   final double maxWidth;
 
-  Future<void> _copy(BuildContext context) async {
-    await Clipboard.setData(ClipboardData(text: message.text));
+  Future<void> _copy(BuildContext context, List<ToolRow> abstractTools) async {
+    final display = ToolMentionHelper.toDisplay(message.text, abstractTools);
+    await Clipboard.setData(ClipboardData(text: display));
     if (!context.mounted) return;
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text('Message copied')));
   }
 
-  Future<void> _openMenu(BuildContext bubbleContext, WidgetRef ref) async {
+  Future<void> _openMenu(
+    BuildContext bubbleContext,
+    WidgetRef ref,
+    List<ToolRow> abstractTools,
+  ) async {
     final selected = await showKrithaContextMenu(
       context: bubbleContext,
       anchor: ContextMenuAnchor.fromContext(bubbleContext),
@@ -160,7 +181,7 @@ class _UserMessage extends ConsumerWidget {
     if (!bubbleContext.mounted) return;
     switch (selected) {
       case 'copy':
-        await _copy(bubbleContext);
+        await _copy(bubbleContext, abstractTools);
       case 'edit':
         ref
             .read(composerProvider.notifier)
@@ -170,6 +191,7 @@ class _UserMessage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final abstractTools = ref.watch(abstractToolsProvider);
     return Align(
       alignment: Alignment.centerRight,
       child: ConstrainedBox(
@@ -181,8 +203,9 @@ class _UserMessage extends ConsumerWidget {
             borderRadius: BorderRadius.circular(KrithaRadius.xl),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
-              onLongPress: () => _openMenu(bubbleContext, ref),
-              onSecondaryTap: () => _openMenu(bubbleContext, ref),
+              onLongPress: () => _openMenu(bubbleContext, ref, abstractTools),
+              onSecondaryTap: () =>
+                  _openMenu(bubbleContext, ref, abstractTools),
               mouseCursor: SystemMouseCursors.click,
               splashColor: KrithaColors.contextMenuPressed,
               highlightColor: KrithaColors.contextMenuPressed,
@@ -198,7 +221,18 @@ class _UserMessage extends ConsumerWidget {
                     if (message.attachments.isNotEmpty)
                       MessageAttachmentList(attachments: message.attachments),
                     if (message.text.trim().isNotEmpty)
-                      Text(message.text, style: KrithaText.message),
+                      Text.rich(
+                        ToolMentionHelper.buildMentionTextSpan(
+                          text: message.text,
+                          abstractTools: abstractTools,
+                          baseStyle: KrithaText.message,
+                          mentionStyle: TextStyle(
+                            color: KrithaColors.bubbleMentionText,
+                            fontWeight: FontWeight.w600,
+                          ),
+                          translateIds: true,
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -247,16 +281,26 @@ String _formatMessageTime(DateTime timestamp) {
   return '${months[timestamp.month - 1]} ${timestamp.day}, $time';
 }
 
-class _AssistantMessage extends ConsumerWidget {
+class _AssistantMessage extends ConsumerStatefulWidget {
   const _AssistantMessage({required this.message});
 
   final ChatMessage message;
 
-  Future<void> _speak(BuildContext context, WidgetRef ref) async {
+  @override
+  ConsumerState<_AssistantMessage> createState() => _AssistantMessageState();
+}
+
+class _AssistantMessageState extends ConsumerState<_AssistantMessage> {
+  final Map<String, bool> _expandedOverrides = {};
+
+  Future<void> _speak(BuildContext context) async {
     try {
       await ref
           .read(speechPlaybackProvider.notifier)
-          .toggleSpeak(messageId: message.id, text: message.text);
+          .toggleSpeak(
+            messageId: widget.message.id,
+            text: widget.message.text,
+          );
     } on SpeechPlaybackException catch (error) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(
@@ -271,7 +315,8 @@ class _AssistantMessage extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    final message = widget.message;
     final speaking = ref.watch(
       speechPlaybackProvider.select((s) => s.isPlaying(message.id)),
     );
@@ -285,16 +330,39 @@ class _AssistantMessage extends ConsumerWidget {
         children: [
           if (message.attachments.isNotEmpty) ...[
             MessageAttachmentList(attachments: message.attachments),
-            if (message.text.isNotEmpty) SizedBox(height: KrithaSpacing.s8),
+            if (message.text.isNotEmpty || message.segments.isNotEmpty)
+              SizedBox(height: KrithaSpacing.s8),
           ],
-          if (message.text.isNotEmpty) MarkdownView(data: message.text),
+          if (message.segments.isNotEmpty)
+            for (var i = 0; i < message.segments.length; i++) ...[
+              if (i > 0 && message.segments[i].kind == ChatSegmentKind.text)
+                SizedBox(height: KrithaSpacing.s6),
+              if (message.segments[i].kind == ChatSegmentKind.activity &&
+                  message.segments[i].activity != null)
+                () {
+                  final activity = message.segments[i].activity!;
+                  final expanded =
+                      _expandedOverrides[activity.id] ?? activity.isExpanded;
+                  return ActivityCard(
+                    activity: activity,
+                    isExpanded: expanded,
+                    onToggle: () => setState(() {
+                      _expandedOverrides[activity.id] = !expanded;
+                    }),
+                  );
+                }()
+              else if (message.segments[i].text.isNotEmpty)
+                MarkdownView(data: message.segments[i].text),
+            ]
+          else if (message.text.isNotEmpty)
+            MarkdownView(data: message.text),
           if (message.text.isNotEmpty)
             Align(
               alignment: Alignment.centerLeft,
               child: ResponseActions(
                 text: message.text,
                 isSpeaking: speaking,
-                onSpeak: () => _speak(context, ref),
+                onSpeak: () => _speak(context),
               ),
             ),
         ],
@@ -371,33 +439,38 @@ class _ImageGeneratingCardState extends State<_ImageGeneratingCard>
   }
 }
 
-class _ThinkingRow extends StatelessWidget {
-  const _ThinkingRow();
+class _StreamingTimeline extends StatelessWidget {
+  const _StreamingTimeline({
+    required this.segments,
+    this.onToggleActivity,
+  });
+
+  final List<ChatSegment> segments;
+  final ValueChanged<String>? onToggleActivity;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: EdgeInsets.symmetric(
-        vertical: KrithaSpacing.s6,
-        horizontal: KrithaSpacing.s4,
+        vertical: KrithaSpacing.s12,
+        horizontal: KrithaSpacing.s2,
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          KrithaIcon(
-            icon: HugeIcons.strokeRoundedAiBrain03,
-            size: KrithaIcons.sm,
-            color: KrithaColors.accentLightBlue,
-          ),
-          SizedBox(width: KrithaSpacing.s8),
-          Text(
-            'Thinking…',
-            style: TextStyle(
-              fontSize: KrithaText.sizeBase,
-              fontWeight: FontWeight.w600,
-              fontStyle: FontStyle.italic,
-              color: KrithaColors.accentLightBlue,
-            ),
-          ),
+          for (var i = 0; i < segments.length; i++) ...[
+            if (i > 0 && segments[i].kind == ChatSegmentKind.text)
+              SizedBox(height: KrithaSpacing.s6),
+            if (segments[i].kind == ChatSegmentKind.activity &&
+                segments[i].activity != null)
+              ActivityCard(
+                activity: segments[i].activity!,
+                isExpanded: segments[i].activity!.isExpanded,
+                onToggle: () => onToggleActivity?.call(segments[i].activity!.id),
+              )
+            else if (segments[i].text.isNotEmpty)
+              MarkdownView(data: segments[i].text),
+          ],
         ],
       ),
     );

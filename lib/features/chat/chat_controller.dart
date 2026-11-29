@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
@@ -8,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../core/mime_types.dart';
 import '../../core/providers.dart';
 import '../../data/app_database.dart';
+import '../../models/chat_activity.dart';
 import '../../models/chat_attachment.dart';
 import '../../models/chat_message.dart';
 import '../../models/chat_session.dart';
@@ -21,6 +23,7 @@ import '../intelligence/providers/providers.dart';
 import '../models/active/active_models.dart';
 import '../models/catalogue/catalogue_model.dart';
 import 'conversation_context.dart';
+import 'widgets/activity_card.dart';
 
 /// A reply that could not be produced, scoped to the chat that asked for it.
 class ChatFailure {
@@ -44,7 +47,8 @@ class ChatState {
     this.sending = false,
     this.generatingImage = false,
     this.streamingText,
-    this.activeToolName,
+    this.streamingSegments = const <ChatSegment>[],
+    this.autoExpandUpcomingActivities = false,
     this.failure,
   });
 
@@ -59,8 +63,11 @@ class ChatState {
   /// Assistant text produced so far for the in-flight reply.
   final String? streamingText;
 
-  // Name of the tool currently executing in the pipeline, if any.
-  final String? activeToolName;
+  /// Ordered multi-turn activities and response text blocks for the in-flight reply.
+  final List<ChatSegment> streamingSegments;
+
+  /// Once the user opens an activity during streaming, upcoming ones open by default.
+  final bool autoExpandUpcomingActivities;
 
   /// The last reply failure for this chat, cleared on the next attempt.
   final ChatFailure? failure;
@@ -86,11 +93,11 @@ class ChatState {
     bool? sending,
     bool? generatingImage,
     String? streamingText,
-    String? activeToolName,
+    List<ChatSegment>? streamingSegments,
+    bool? autoExpandUpcomingActivities,
     ChatFailure? failure,
     bool clearCurrentSession = false,
     bool clearStreaming = false,
-    bool clearActiveTool = false,
     bool clearFailure = false,
   }) {
     return ChatState(
@@ -105,9 +112,12 @@ class ChatState {
       streamingText: clearStreaming
           ? null
           : (streamingText ?? this.streamingText),
-      activeToolName: clearActiveTool
-          ? null
-          : (activeToolName ?? this.activeToolName),
+      streamingSegments: clearStreaming
+          ? const <ChatSegment>[]
+          : (streamingSegments ?? this.streamingSegments),
+      autoExpandUpcomingActivities: clearStreaming
+          ? false
+          : (autoExpandUpcomingActivities ?? this.autoExpandUpcomingActivities),
       failure: clearFailure ? null : (failure ?? this.failure),
     );
   }
@@ -127,8 +137,10 @@ class ChatController extends AsyncNotifier<ChatState> {
   int _generation = 0;
   int _sessionEpoch = 0;
   int _refreshEpoch = 0;
+  int _activityCounter = 0;
   bool _requestActive = false;
   bool _requestCanceled = false;
+  final math.Random _random = math.Random();
 
   @override
   Future<ChatState> build() async {
@@ -603,34 +615,54 @@ class ChatController extends AsyncNotifier<ChatState> {
       iterator = StreamIterator(stream);
       _activeIterator = iterator;
 
-      final buffer = StringBuffer();
+      var segments = <ChatSegment>[];
+      var sawAgenticEvents = false;
+      final fallbackBuffer = StringBuffer();
+
       while (await iterator.moveNext()) {
         if (generation != _generation) return;
         final current = iterator.current;
-        final toolStatus = current.metadata['tool_status'];
-        if (toolStatus == 'running') {
-          _publishToolStatus(
+        final rawEvents = current.providerMetadata['agentic_events'];
+        if (rawEvents is List && rawEvents.isNotEmpty) {
+          sawAgenticEvents = true;
+          final autoExpand =
+              state.value?.autoExpandUpcomingActivities ?? false;
+          for (final raw in rawEvents) {
+            if (raw is! Map) continue;
+            segments = _applyAgenticEvent(
+              segments,
+              {for (final e in raw.entries) '${e.key}': e.value},
+              generation: generation,
+              autoExpand: autoExpand,
+            );
+          }
+          final visibleText = _joinedTextFromSegments(segments);
+          _publishStreamingTimeline(
             sessionId,
-            current.metadata['tool_name'],
-            generation,
+            segments: segments,
+            text: visibleText,
+            generation: generation,
           );
           continue;
         }
-        if (toolStatus == 'completed') {
-          _publishToolStatus(sessionId, null, generation);
-          continue;
-        }
+
+        if (sawAgenticEvents) continue;
         final text = _sanitizeVisibleText(current.text);
         if (text.isEmpty) continue;
-        buffer
+        fallbackBuffer
           ..clear()
           ..write(text);
         _publishStreaming(sessionId, text, generation);
       }
       if (generation != _generation) return;
 
-      final text = buffer.toString();
-      if (text.trim().isEmpty) {
+      final finalizedSegments = sawAgenticEvents
+          ? _finalizeSegments(segments)
+          : const <ChatSegment>[];
+      final text = sawAgenticEvents
+          ? _joinedTextFromSegments(finalizedSegments).trim()
+          : fallbackBuffer.toString();
+      if (text.trim().isEmpty && finalizedSegments.isEmpty) {
         _publishFailure(
           sessionId,
           'The selected model returned an empty response.',
@@ -645,6 +677,7 @@ class ChatController extends AsyncNotifier<ChatState> {
         generation,
         after: prompt.createdAt,
         sequence: _nextSequence(messages),
+        segments: finalizedSegments,
       );
     } on IntelligenceException catch (error) {
       if (generation != _generation) return;
@@ -865,6 +898,7 @@ class ChatController extends AsyncNotifier<ChatState> {
     required DateTime after,
     required int sequence,
     List<ChatAttachment> attachments = const [],
+    List<ChatSegment> segments = const [],
   }) async {
     if (generation != _generation) return;
 
@@ -876,6 +910,7 @@ class ChatController extends AsyncNotifier<ChatState> {
       text: text,
       createdAt: replyTime,
       attachments: attachments,
+      segments: segments,
     );
     await database.saveMessage(reply, sessionId: sessionId);
     try {
@@ -918,27 +953,248 @@ class ChatController extends AsyncNotifier<ChatState> {
         sending: false,
         generatingImage: false,
         clearStreaming: true,
-        clearActiveTool: true,
         clearFailure: true,
       ),
     );
   }
 
-  void _publishToolStatus(String sessionId, String? toolName, int generation) {
-    if (!ref.mounted || generation != _generation) return;
+  void toggleStreamingActivityExpanded(String activityId) {
     final current = state.value;
-    if (current == null || current.currentSessionId != sessionId) return;
+    if (current == null || !current.sending) return;
+    var nextAutoExpand = current.autoExpandUpcomingActivities;
+    final updated = <ChatSegment>[
+      for (final seg in current.streamingSegments)
+        if (seg.kind == ChatSegmentKind.activity &&
+            seg.activity?.id == activityId)
+          () {
+            final nextExpanded = !seg.activity!.isExpanded;
+            nextAutoExpand = nextExpanded;
+            return ChatSegment.activity(
+              seg.activity!.copyWith(isExpanded: nextExpanded),
+            );
+          }()
+        else
+          seg,
+    ];
     state = AsyncData(
       current.copyWith(
-        sending: true,
-        activeToolName: toolName,
-        clearActiveTool: toolName == null,
-        clearFailure: true,
+        streamingSegments: updated,
+        autoExpandUpcomingActivities: nextAutoExpand,
       ),
     );
   }
 
-  String _sanitizeVisibleText(String text) {
+  String _nextSpicyLine() =>
+      krithaThinkingLines[_random.nextInt(krithaThinkingLines.length)];
+
+  List<ChatSegment> _applyAgenticEvent(
+    List<ChatSegment> current,
+    Map<String, dynamic> event, {
+    required int generation,
+    required bool autoExpand,
+  }) {
+    final type = event['type'] as String?;
+    final list = List<ChatSegment>.from(current);
+
+    ChatActivity ensureActiveActivity({String? spicyLine}) {
+      if (list.isNotEmpty &&
+          list.last.kind == ChatSegmentKind.activity &&
+          list.last.activity != null &&
+          !list.last.activity!.isCompleted) {
+        final existing = list.last.activity!;
+        if (spicyLine != null && existing.spicyLine == null) {
+          final updated = existing.copyWith(spicyLine: spicyLine);
+          list[list.length - 1] = ChatSegment.activity(updated);
+          return updated;
+        }
+        return existing;
+      }
+      _activityCounter++;
+      final created = ChatActivity(
+        id: 'act-$generation-$_activityCounter',
+        isExpanded: autoExpand,
+        spicyLine: spicyLine,
+      );
+      list.add(ChatSegment.activity(created));
+      return created;
+    }
+
+    switch (type) {
+      case 'thinking_delta':
+        final delta = event['delta'] as String? ?? '';
+        if (delta.isEmpty) return list;
+        final active = ensureActiveActivity(spicyLine: _nextSpicyLine());
+        final items = List<ActivityItem>.from(active.items);
+        if (items.isNotEmpty &&
+            items.last.kind == ActivityItemKind.thinking &&
+            !items.last.isCompleted) {
+          items[items.length - 1] = items.last.copyWith(
+            thinkingText: '${items.last.thinkingText}$delta',
+          );
+        } else {
+          _activityCounter++;
+          items.add(
+            ActivityItem(
+              id: 'think-$generation-$_activityCounter',
+              kind: ActivityItemKind.thinking,
+              thinkingText: delta,
+            ),
+          );
+        }
+        list[list.length - 1] = ChatSegment.activity(
+          active.copyWith(
+            items: items,
+            spicyLine: active.spicyLine ?? _nextSpicyLine(),
+          ),
+        );
+        return list;
+
+      case 'tool_running':
+        final callId = event['callId'] as String? ?? '';
+        final toolId = event['toolId'] as String? ?? '';
+        final rawArgs = event['arguments'];
+        final args = rawArgs is Map
+            ? {for (final e in rawArgs.entries) '${e.key}': e.value}
+            : const <String, dynamic>{};
+        final runningStatus =
+            event['runningStatus'] as String? ?? 'Calling tool: $toolId';
+        final completedStatus =
+            event['completedStatus'] as String? ?? 'Called tool: $toolId';
+        final active = ensureActiveActivity();
+        final items = [
+          for (final item in active.items)
+            item.kind == ActivityItemKind.thinking && !item.isCompleted
+                ? item.copyWith(isCompleted: true)
+                : item,
+          ActivityItem(
+            id: callId.isNotEmpty
+                ? callId
+                : 'tool-$generation-${++_activityCounter}',
+            kind: ActivityItemKind.tool,
+            callId: callId,
+            toolId: toolId,
+            runningStatus: runningStatus,
+            completedStatus: completedStatus,
+            arguments: args,
+            isCompleted: false,
+          ),
+        ];
+        list[list.length - 1] = ChatSegment.activity(
+          active.copyWith(items: items),
+        );
+        return list;
+
+      case 'tool_completed':
+        final callId = event['callId'] as String? ?? '';
+        final toolId = event['toolId'] as String? ?? '';
+        final rawOut = event['output'];
+        final output = rawOut is Map
+            ? {for (final e in rawOut.entries) '${e.key}': e.value}
+            : const <String, dynamic>{};
+        final isError = event['isError'] as bool? ?? false;
+        final completedStatus =
+            event['completedStatus'] as String? ?? 'Called tool: $toolId';
+        for (var s = list.length - 1; s >= 0; s--) {
+          final seg = list[s];
+          if (seg.kind != ChatSegmentKind.activity || seg.activity == null) {
+            continue;
+          }
+          final items = List<ActivityItem>.from(seg.activity!.items);
+          var updated = false;
+          for (var i = items.length - 1; i >= 0; i--) {
+            final item = items[i];
+            if (item.kind == ActivityItemKind.tool &&
+                !item.isCompleted &&
+                ((callId.isNotEmpty && item.callId == callId) ||
+                    item.toolId == toolId)) {
+              items[i] = item.copyWith(
+                output: output,
+                isError: isError,
+                isCompleted: true,
+                completedStatus: completedStatus,
+              );
+              updated = true;
+              break;
+            }
+          }
+          if (updated) {
+            list[s] = ChatSegment.activity(
+              seg.activity!.copyWith(items: items),
+            );
+            break;
+          }
+        }
+        return list;
+
+      case 'text_delta':
+        final delta = _stripToolPatternsPreserveWhitespace(
+          event['delta'] as String? ?? '',
+        );
+        if (delta.isEmpty) return list;
+        if (list.isNotEmpty &&
+            list.last.kind == ChatSegmentKind.activity &&
+            list.last.activity != null &&
+            !list.last.activity!.isCompleted) {
+          final act = list.last.activity!;
+          list[list.length - 1] = ChatSegment.activity(
+            act.copyWith(
+              isCompleted: true,
+              items: [
+                for (final item in act.items)
+                  item.isCompleted ? item : item.copyWith(isCompleted: true),
+              ],
+            ),
+          );
+        }
+        if (list.isNotEmpty && list.last.kind == ChatSegmentKind.text) {
+          list[list.length - 1] = ChatSegment.text(
+            '${list.last.text}$delta',
+          );
+        } else {
+          list.add(ChatSegment.text(delta));
+        }
+        return list;
+
+      default:
+        return list;
+    }
+  }
+
+  List<ChatSegment> _finalizeSegments(List<ChatSegment> segments) {
+    final result = <ChatSegment>[];
+    for (final seg in segments) {
+      if (seg.kind == ChatSegmentKind.activity && seg.activity != null) {
+        final act = seg.activity!;
+        result.add(
+          ChatSegment.activity(
+            act.copyWith(
+              isCompleted: true,
+              items: [
+                for (final item in act.items)
+                  item.isCompleted ? item : item.copyWith(isCompleted: true),
+              ],
+            ),
+          ),
+        );
+      } else {
+        final cleaned = _sanitizeVisibleText(seg.text);
+        if (cleaned.isNotEmpty) {
+          result.add(ChatSegment.text(cleaned));
+        }
+      }
+    }
+    return result;
+  }
+
+  String _joinedTextFromSegments(List<ChatSegment> segments) {
+    return [
+      for (final seg in segments)
+        if (seg.kind == ChatSegmentKind.text && seg.text.trim().isNotEmpty)
+          seg.text,
+    ].join('\n\n');
+  }
+
+  String _stripToolPatternsPreserveWhitespace(String text) {
     return text
         .replaceAll(
           RegExp(r'<\|tool_call\|>.*?<\|/tool_call\|>', dotAll: true),
@@ -947,8 +1203,30 @@ class ChatController extends AsyncNotifier<ChatState> {
         .replaceAll(
           RegExp(r'call:[a-zA-Z0-9_.\-]+\s*\{.*?\}', dotAll: true),
           '',
-        )
-        .trim();
+        );
+  }
+
+  String _sanitizeVisibleText(String text) {
+    return _stripToolPatternsPreserveWhitespace(text).trim();
+  }
+
+  void _publishStreamingTimeline(
+    String sessionId, {
+    required List<ChatSegment> segments,
+    required String text,
+    required int generation,
+  }) {
+    if (!ref.mounted || generation != _generation) return;
+    final current = state.value;
+    if (current == null || current.currentSessionId != sessionId) return;
+    state = AsyncData(
+      current.copyWith(
+        sending: true,
+        streamingSegments: List<ChatSegment>.unmodifiable(segments),
+        streamingText: text,
+        clearFailure: true,
+      ),
+    );
   }
 
   void _publishStreaming(String sessionId, String text, int generation) {
@@ -959,7 +1237,6 @@ class ChatController extends AsyncNotifier<ChatState> {
       current.copyWith(
         sending: true,
         streamingText: text,
-        clearActiveTool: true,
         clearFailure: true,
       ),
     );

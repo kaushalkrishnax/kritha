@@ -192,6 +192,7 @@ void main() {
       final pipeline = ToolExecutionPipeline(
         registry: registry,
         embeddingService: embeddingService,
+        resolveUseEmbeddingBeforeRegex: () => true,
       );
 
       var turn = 0;

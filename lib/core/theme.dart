@@ -68,6 +68,9 @@ abstract final class KrithaColors {
   static const _darkAccentLightBlue = Color(0xFF60A5FA);
   static Color get accentLightBlue =>
       _lightMode ? Color(0xFF60A5FA) : _darkAccentLightBlue;
+  static Color get mentionText => _lightMode ? accentBlue : accentLightBlue;
+  static Color get bubbleMentionText =>
+      _lightMode ? Color(0xFF1D4ED8) : accentSky;
   static const _darkAccentSky = Color(0xFF38BDF8);
   static Color get accentSky => _lightMode ? Color(0xFF38BDF8) : _darkAccentSky;
   static const _darkAccentCyan = Color(0xFF22D3EE);

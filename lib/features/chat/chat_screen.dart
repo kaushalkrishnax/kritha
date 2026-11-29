@@ -405,7 +405,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       final sessionChanged =
           previousState?.currentSessionId != nextState?.currentSessionId;
       final streamingChanged =
-          previousState?.streamingText != nextState?.streamingText;
+          previousState?.streamingText != nextState?.streamingText ||
+          previousState?.streamingSegments != nextState?.streamingSegments;
       final failureAppeared =
           previousState?.failure == null && nextState?.failure != null;
       if (sessionChanged) {
@@ -441,6 +442,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             onRetry: () => ref.invalidate(chatControllerProvider),
             onReplyRetry: () =>
                 ref.read(chatControllerProvider.notifier).retryReply(),
+            onToggleStreamingActivity: (id) => ref
+                .read(chatControllerProvider.notifier)
+                .toggleStreamingActivityExpanded(id),
             sidebarOpen: isDocked ? _dockedSidebarOpen : null,
             spotlightVisible: _spotlightVisible,
             onDismissSpotlight: _dismissSpotlight,
@@ -551,6 +555,7 @@ class _ChatArea extends StatefulWidget {
     required this.onChatMenu,
     required this.onRetry,
     required this.onReplyRetry,
+    required this.onToggleStreamingActivity,
     this.sidebarOpen,
     this.spotlightVisible = false,
     this.onDismissSpotlight,
@@ -566,6 +571,7 @@ class _ChatArea extends StatefulWidget {
   final void Function(BuildContext buttonContext) onChatMenu;
   final VoidCallback onRetry;
   final VoidCallback onReplyRetry;
+  final ValueChanged<String> onToggleStreamingActivity;
   final bool? sidebarOpen;
 
   @override
@@ -629,6 +635,9 @@ class _ChatAreaState extends State<_ChatArea> {
                         sending: state.sending,
                         generatingImage: state.generatingImage,
                         streamingText: state.streamingText,
+                        streamingSegments: state.streamingSegments,
+                        onToggleStreamingActivity:
+                            widget.onToggleStreamingActivity,
                         failure: state.failure,
                         onRetry: widget.onReplyRetry,
                         scrollController: widget.scrollController,
@@ -640,32 +649,6 @@ class _ChatAreaState extends State<_ChatArea> {
                     _ChatError(error: error, onRetry: widget.onRetry),
               ),
             ),
-            if (chat.value?.activeToolName != null)
-              Positioned(
-                left: KrithaSpacing.s16,
-                right: KrithaSpacing.s16,
-                bottom: _composerHeight + KrithaSpacing.s12,
-                child: Center(
-                  child: Container(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: KrithaSpacing.s12,
-                      vertical: KrithaSpacing.s6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: KrithaColors.bgSurface,
-                      borderRadius: BorderRadius.circular(KrithaRadius.full),
-                      border: Border.all(color: KrithaColors.borderSubtle),
-                    ),
-                    child: Text(
-                      'Running ${chat.value!.activeToolName}...',
-                      style: TextStyle(
-                        fontSize: KrithaText.sizeXs,
-                        color: KrithaColors.textSecondary,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
             if (widget.onDismissSpotlight != null && widget.spotlightVisible)
               Positioned(
                 right: KrithaSpacing.s20,
