@@ -13,6 +13,7 @@ import '../../core/theme.dart';
 import '../../models/chat_message.dart';
 import '../../widgets/context_menu.dart';
 import '../../widgets/create_popup.dart';
+import '../settings/widgets/permissions_sheet.dart';
 import 'chat_controller.dart';
 import 'widgets/chat_header.dart';
 import 'widgets/chat_sidebar.dart';
@@ -46,6 +47,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       _spotlightVisible = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _startOnboardingTypewriter();
+        if (mounted) {
+          unawaited(PermissionsSheet.maybeShowAfterOnboarding(context));
+        }
       });
     }
   }

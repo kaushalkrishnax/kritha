@@ -322,9 +322,10 @@ class _ToolCardState extends ConsumerState<_ToolCard> {
     }
 
     String parametersJson = widget.tool.parametersJson;
-    if (!widget.tool.isBuiltIn) {
+    final rawParams = _parametersController.text.trim();
+    if (rawParams.isNotEmpty) {
       try {
-        final decoded = jsonDecode(_parametersController.text.trim());
+        final decoded = jsonDecode(rawParams);
         if (decoded is! Map) {
           setState(() => _errorText = 'Parameters must be a JSON object.');
           return;
@@ -350,16 +351,15 @@ class _ToolCardState extends ConsumerState<_ToolCard> {
     final now = DateTime.now();
     final runningStatus = _runningStatusController.text.trim();
     final completedStatus = _completedStatusController.text.trim();
+    final actionText = _actionController.text.trim();
     final updatedBase = widget.tool.copyWith(
       displayName: displayName,
-      description: widget.tool.isBuiltIn
-          ? widget.tool.description
-          : _descriptionController.text.trim(),
+      description: _descriptionController.text.trim(),
       parametersJson: parametersJson,
       commonCommandsJson: jsonEncode(_commands.take(10).toList()),
-      actionConfigJson: widget.tool.isBuiltIn
-          ? Value(widget.tool.actionConfigJson)
-          : Value(jsonEncode({'action': _actionController.text.trim()})),
+      actionConfigJson: Value(
+        actionText.isEmpty ? null : jsonEncode({'action': actionText}),
+      ),
       runningStatus: Value(runningStatus.isEmpty ? null : runningStatus),
       completedStatus: Value(completedStatus.isEmpty ? null : completedStatus),
       updatedAt: now,
@@ -417,31 +417,29 @@ class _ToolCardState extends ConsumerState<_ToolCard> {
                               ),
                             ),
                             SizedBox(width: KrithaSpacing.s8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: (tool.isBuiltIn
-                                        ? KrithaColors.accentBlue
-                                        : KrithaColors.success)
-                                    .withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(
-                                  KrithaRadius.xs,
+                            if (!tool.isBuiltIn)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: KrithaColors.success.withValues(
+                                    alpha: 0.12,
+                                  ),
+                                  borderRadius: BorderRadius.circular(
+                                    KrithaRadius.xs,
+                                  ),
+                                ),
+                                child: Text(
+                                  'Custom',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: KrithaColors.success,
+                                  ),
                                 ),
                               ),
-                              child: Text(
-                                tool.isBuiltIn ? 'Built-in' : 'Custom',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  color: tool.isBuiltIn
-                                      ? KrithaColors.accentBlue
-                                      : KrithaColors.success,
-                                ),
-                              ),
-                            ),
                           ],
                         ),
                         SizedBox(height: KrithaSpacing.s2),
@@ -459,19 +457,16 @@ class _ToolCardState extends ConsumerState<_ToolCard> {
                     value: tool.enabled,
                     onChanged: widget.onToggleEnabled,
                   ),
-                  IconButton(
-                    key: ValueKey('delete-tool-${tool.id}'),
-                    onPressed: tool.isBuiltIn ? null : widget.onDelete,
-                    icon: Icon(
-                      tool.isBuiltIn
-                          ? Icons.lock_outline
-                          : Icons.delete_outline,
-                      size: 18,
-                      color: tool.isBuiltIn
-                          ? KrithaColors.textDimmed
-                          : KrithaColors.error,
+                  if (!tool.isBuiltIn)
+                    IconButton(
+                      key: ValueKey('delete-tool-${tool.id}'),
+                      onPressed: widget.onDelete,
+                      icon: Icon(
+                        Icons.delete_outline,
+                        size: 18,
+                        color: KrithaColors.error,
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),
@@ -508,42 +503,26 @@ class _ToolCardState extends ConsumerState<_ToolCard> {
                   KrithaFormField(
                     label: 'Description',
                     controller: _descriptionController,
-                    enabled: !tool.isBuiltIn,
                     maxLines: 2,
-                    trailing: tool.isBuiltIn
-                        ? Icon(
-                            Icons.lock_outline,
-                            size: 16,
-                            color: KrithaColors.textDimmed,
-                          )
-                        : null,
                   ),
                   if (!tool.isAbstract) ...[
                     SizedBox(height: KrithaSpacing.s10),
                     KrithaFormField(
                       label: 'Tool Response',
                       controller: _toolResponseController,
-                      enabled: false,
-                      trailing: Icon(
-                        Icons.lock_outline,
-                        size: 16,
-                        color: KrithaColors.textDimmed,
-                      ),
                     ),
                   ],
-                  if (!tool.isBuiltIn) ...[
-                    SizedBox(height: KrithaSpacing.s10),
-                    KrithaFormField(
-                      label: 'Action / Webhook URL or Intent URI',
-                      controller: _actionController,
-                    ),
-                    SizedBox(height: KrithaSpacing.s10),
-                    KrithaFormField(
-                      label: 'Parameters JSON Schema',
-                      controller: _parametersController,
-                      maxLines: 3,
-                    ),
-                  ],
+                  SizedBox(height: KrithaSpacing.s10),
+                  KrithaFormField(
+                    label: 'Action / Webhook URL or Intent URI',
+                    controller: _actionController,
+                  ),
+                  SizedBox(height: KrithaSpacing.s10),
+                  KrithaFormField(
+                    label: 'Parameters JSON Schema',
+                    controller: _parametersController,
+                    maxLines: 3,
+                  ),
                   SizedBox(height: KrithaSpacing.s10),
                   KrithaFormField(
                     label:

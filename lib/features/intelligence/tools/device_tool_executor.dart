@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:permission_handler/permission_handler.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 // Honest response helper when a tool integration or plugin is not available.
@@ -274,17 +275,49 @@ class DeviceToolExecutor {
     }
   }
 
+  static Permission? _runtimePermissionForTool(String toolName) {
+    return switch (toolName) {
+      'take_photo' => Permission.camera,
+      'make_phone_call' || 'get_call_logs' => Permission.phone,
+      'calendar_manage_events' => Permission.calendarFullAccess,
+      'send_sms' => Permission.sms,
+      'read_notifications' || 'reply_notification' => Permission.notification,
+      _ => null,
+    };
+  }
+
   static Future<Map<String, dynamic>> _invokeChannel(
     String toolName,
     Map<String, dynamic> arguments, {
     String? fallbackError,
+    bool allowPermissionRetry = true,
   }) async {
     try {
       final result = await _channel.invokeMapMethod<String, dynamic>(
         toolName,
         arguments,
       );
-      if (result != null) return result;
+      if (result != null) {
+        if (allowPermissionRetry && result['status'] == 'permission_denied') {
+          final permission = _runtimePermissionForTool(toolName);
+          if (permission != null) {
+            try {
+              final status = await permission.request();
+              if (status.isGranted) {
+                return await _invokeChannel(
+                  toolName,
+                  arguments,
+                  fallbackError: fallbackError,
+                  allowPermissionRetry: false,
+                );
+              }
+            } on MissingPluginException {
+              // Non-mobile test/desktop platforms have no runtime permission dialog.
+            }
+          }
+        }
+        return result;
+      }
       return {
         'status': 'error',
         'action': toolName,

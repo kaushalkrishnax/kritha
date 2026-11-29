@@ -698,39 +698,6 @@ class _ExpandableModelCardState extends ConsumerState<_ExpandableModelCard> {
                     ],
                   ),
                 ),
-                if (locked)
-                  Container(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: KrithaSpacing.s8,
-                      vertical: KrithaSpacing.s4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: KrithaColors.textMuted.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(KrithaRadius.full),
-                      border: Border.all(
-                        color: KrithaColors.textMuted.withValues(alpha: 0.35),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.lock_outline,
-                          size: 12,
-                          color: KrithaColors.textMuted,
-                        ),
-                        SizedBox(width: KrithaSpacing.s4),
-                        Text(
-                          'System',
-                          style: TextStyle(
-                            fontSize: KrithaText.size2xs,
-                            fontWeight: FontWeight.w600,
-                            color: KrithaColors.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
                 SizedBox(width: KrithaSpacing.s4),
                 Icon(
                   _expanded

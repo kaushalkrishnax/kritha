@@ -73,6 +73,7 @@ class MessageList extends StatelessWidget {
           560.0,
         );
 
+        final showPreservedStreaming = !sending && streamingSegments.isNotEmpty;
         return ListView.builder(
           controller: scrollController,
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -85,6 +86,7 @@ class MessageList extends StatelessWidget {
           itemCount:
               messages.length +
               (sending ? 1 : 0) +
+              (showPreservedStreaming ? 1 : 0) +
               (failure != null && !sending ? 1 : 0),
           itemBuilder: (context, index) {
             final Widget item;
@@ -111,6 +113,11 @@ class MessageList extends StatelessWidget {
                     ? const WorkingIndicatorRow()
                     : _StreamingMessage(text: partial);
               }
+            } else if (showPreservedStreaming && index == messages.length) {
+              item = _StreamingTimeline(
+                segments: streamingSegments,
+                onToggleActivity: onToggleStreamingActivity,
+              );
             } else {
               item = _ReplyFailureRow(failure: failure!, onRetry: onRetry);
             }

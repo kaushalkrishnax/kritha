@@ -146,7 +146,10 @@ class ActivityCard extends StatelessWidget {
     final active = !activity.isCompleted;
     return Container(
       key: ValueKey('activity-${activity.id}'),
-      margin: EdgeInsets.only(bottom: KrithaSpacing.s8),
+      margin: EdgeInsets.only(
+        top: KrithaSpacing.s6,
+        bottom: KrithaSpacing.s8,
+      ),
       decoration: BoxDecoration(
         color: KrithaColors.bgSurface,
         borderRadius: BorderRadius.circular(KrithaRadius.md),
@@ -257,33 +260,27 @@ class _ThinkingBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: EdgeInsets.fromLTRB(
-        KrithaSpacing.s12,
-        KrithaSpacing.s8,
-        KrithaSpacing.s12,
-        KrithaSpacing.s10,
-      ),
-      decoration: BoxDecoration(
-        color: KrithaColors.thinkingBg,
-        borderRadius: BorderRadius.circular(KrithaRadius.base),
-        border: Border(
-          left: BorderSide(color: KrithaColors.thinkingBorder, width: 3),
-        ),
-      ),
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: KrithaSpacing.s2),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
             'Thought process',
             style: TextStyle(
-              fontSize: KrithaText.size2xs,
+              fontSize: KrithaText.sizeXs,
               fontWeight: FontWeight.w600,
-              color: KrithaColors.accentLightBlue,
+              color: KrithaColors.textPrimary,
             ),
           ),
           SizedBox(height: KrithaSpacing.s4),
-          MarkdownView(data: text),
+          DefaultTextStyle.merge(
+            style: TextStyle(
+              color: KrithaColors.textSecondary,
+              fontSize: KrithaText.sizeSm,
+            ),
+            child: MarkdownView(data: text),
+          ),
         ],
       ),
     );
@@ -300,9 +297,9 @@ class _ToolExecutionBlock extends StatefulWidget {
 }
 
 class _ToolExecutionBlockState extends State<_ToolExecutionBlock> {
-  // Both tool input and output start expanded by default and toggle on title click.
-  bool _inputExpanded = true;
-  bool _outputExpanded = true;
+  // Inner tool input/output sections start collapsed so nested cards stay compact.
+  bool _inputExpanded = false;
+  bool _outputExpanded = false;
 
   @override
   Widget build(BuildContext context) {

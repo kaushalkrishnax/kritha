@@ -98,6 +98,7 @@ class ChatState {
     ChatFailure? failure,
     bool clearCurrentSession = false,
     bool clearStreaming = false,
+    bool clearStreamingText = false,
     bool clearFailure = false,
   }) {
     return ChatState(
@@ -109,7 +110,7 @@ class ChatState {
       messages: messages ?? this.messages,
       sending: sending ?? this.sending,
       generatingImage: generatingImage ?? this.generatingImage,
-      streamingText: clearStreaming
+      streamingText: (clearStreaming || clearStreamingText)
           ? null
           : (streamingText ?? this.streamingText),
       streamingSegments: clearStreaming
@@ -138,6 +139,7 @@ class ChatController extends AsyncNotifier<ChatState> {
   int _sessionEpoch = 0;
   int _refreshEpoch = 0;
   int _activityCounter = 0;
+  final Map<String, bool> _streamingExpandOverrides = <String, bool>{};
   bool _requestActive = false;
   bool _requestCanceled = false;
   final math.Random _random = math.Random();
@@ -578,6 +580,9 @@ class ChatController extends AsyncNotifier<ChatState> {
     }
 
     StreamIterator<AiResponse>? iterator;
+    // Hoisted so catch blocks can preserve any activity cards already emitted.
+    var segments = <ChatSegment>[];
+    _streamingExpandOverrides.clear();
     try {
       // Wait for persisted selection before resolving backend; runtime checks happen in factory.
       final active = await ref.read(activeModelsProvider.future);
@@ -615,7 +620,6 @@ class ChatController extends AsyncNotifier<ChatState> {
       iterator = StreamIterator(stream);
       _activeIterator = iterator;
 
-      var segments = <ChatSegment>[];
       var sawAgenticEvents = false;
       final fallbackBuffer = StringBuffer();
 
@@ -668,6 +672,7 @@ class ChatController extends AsyncNotifier<ChatState> {
           'The selected model returned an empty response.',
           retryable: true,
           generation: generation,
+          preservedSegments: segments,
         );
         return;
       }
@@ -686,6 +691,7 @@ class ChatController extends AsyncNotifier<ChatState> {
         _failureMessageFor(error),
         retryable: _retryable(error),
         generation: generation,
+        preservedSegments: segments,
       );
     } on Object {
       if (generation != _generation) return;
@@ -694,6 +700,7 @@ class ChatController extends AsyncNotifier<ChatState> {
         'The selected model could not answer. Try again.',
         retryable: true,
         generation: generation,
+        preservedSegments: segments,
       );
     } finally {
       if (identical(_activeIterator, iterator)) _activeIterator = null;
@@ -960,7 +967,10 @@ class ChatController extends AsyncNotifier<ChatState> {
 
   void toggleStreamingActivityExpanded(String activityId) {
     final current = state.value;
-    if (current == null || !current.sending) return;
+    if (current == null ||
+        (!current.sending && current.streamingSegments.isEmpty)) {
+      return;
+    }
     var nextAutoExpand = current.autoExpandUpcomingActivities;
     final updated = <ChatSegment>[
       for (final seg in current.streamingSegments)
@@ -968,6 +978,7 @@ class ChatController extends AsyncNotifier<ChatState> {
             seg.activity?.id == activityId)
           () {
             final nextExpanded = !seg.activity!.isExpanded;
+            _streamingExpandOverrides[activityId] = nextExpanded;
             nextAutoExpand = nextExpanded;
             return ChatSegment.activity(
               seg.activity!.copyWith(isExpanded: nextExpanded),
@@ -1160,9 +1171,26 @@ class ChatController extends AsyncNotifier<ChatState> {
     }
   }
 
+  List<ChatSegment> _applyExpandOverrides(List<ChatSegment> segments) {
+    if (_streamingExpandOverrides.isEmpty) return segments;
+    return [
+      for (final seg in segments)
+        if (seg.kind == ChatSegmentKind.activity &&
+            seg.activity != null &&
+            _streamingExpandOverrides.containsKey(seg.activity!.id))
+          ChatSegment.activity(
+            seg.activity!.copyWith(
+              isExpanded: _streamingExpandOverrides[seg.activity!.id]!,
+            ),
+          )
+        else
+          seg,
+    ];
+  }
+
   List<ChatSegment> _finalizeSegments(List<ChatSegment> segments) {
     final result = <ChatSegment>[];
-    for (final seg in segments) {
+    for (final seg in _applyExpandOverrides(segments)) {
       if (seg.kind == ChatSegmentKind.activity && seg.activity != null) {
         final act = seg.activity!;
         result.add(
@@ -1219,10 +1247,11 @@ class ChatController extends AsyncNotifier<ChatState> {
     if (!ref.mounted || generation != _generation) return;
     final current = state.value;
     if (current == null || current.currentSessionId != sessionId) return;
+    final merged = _applyExpandOverrides(segments);
     state = AsyncData(
       current.copyWith(
         sending: true,
-        streamingSegments: List<ChatSegment>.unmodifiable(segments),
+        streamingSegments: List<ChatSegment>.unmodifiable(merged),
         streamingText: text,
         clearFailure: true,
       ),
@@ -1242,19 +1271,29 @@ class ChatController extends AsyncNotifier<ChatState> {
     );
   }
 
+  /// Publishes a failure banner. Any [preservedSegments] (e.g. already-emitted
+  /// activity cards) are finalized in-place and kept visible — activities are
+  /// immutable snapshots and must never disappear once shown.
   void _publishFailure(
     String sessionId,
     String message, {
     required bool retryable,
     required int generation,
+    List<ChatSegment>? preservedSegments,
   }) {
     if (!ref.mounted || generation != _generation) return;
     final current = state.value;
     if (current == null || current.currentSessionId != sessionId) return;
+    final kept = preservedSegments != null && preservedSegments.isNotEmpty
+        ? _finalizeSegments(preservedSegments)
+        : null;
     state = AsyncData(
       current.copyWith(
         sending: false,
-        clearStreaming: true,
+        clearStreaming: kept == null,
+        clearStreamingText: kept != null,
+        streamingSegments: kept,
+        autoExpandUpcomingActivities: kept != null ? false : null,
         failure: ChatFailure(
           sessionId: sessionId,
           message: message,

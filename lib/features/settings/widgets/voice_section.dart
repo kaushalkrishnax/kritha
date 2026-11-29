@@ -20,26 +20,49 @@ class WakeWordControl extends ConsumerStatefulWidget {
   ConsumerState<WakeWordControl> createState() => _WakeWordControlState();
 }
 
-class _WakeWordControlState extends ConsumerState<WakeWordControl> {
+class _WakeWordControlState extends ConsumerState<WakeWordControl>
+    with WidgetsBindingObserver {
   static const _preferenceKey = 'kritha.wake_word.enabled';
 
   bool _available = false;
+  bool _isDefaultAssistant = false;
   bool _enabled = false;
   bool _loading = true;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     unawaited(_restore());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_refreshDefaultAssistant());
+    }
+  }
+
+  Future<void> _refreshDefaultAssistant() async {
+    final isDefault = await WakeWordBridge.isDefaultAssistant();
+    if (!mounted) return;
+    setState(() => _isDefaultAssistant = isDefault);
   }
 
   Future<void> _restore() async {
     final preferences = await SharedPreferences.getInstance();
     final wanted = preferences.getBool(_preferenceKey) ?? false;
     final available = await WakeWordBridge.isAvailable();
+    final isDefault = await WakeWordBridge.isDefaultAssistant();
     var running = await WakeWordBridge.isRunning();
 
-    if (wanted && available && !running) {
+    if (wanted && available && isDefault && !running) {
       final microphone = await Permission.microphone.status;
       final notifications = await Permission.notification.status;
       if (microphone.isGranted && notifications.isGranted) {
@@ -55,6 +78,7 @@ class _WakeWordControlState extends ConsumerState<WakeWordControl> {
     if (!mounted) return;
     setState(() {
       _available = available;
+      _isDefaultAssistant = isDefault;
       _enabled = running && wanted;
       _loading = false;
     });
@@ -139,7 +163,9 @@ class _WakeWordControlState extends ConsumerState<WakeWordControl> {
                     Text('Hey Kritha wake word'),
                     SizedBox(height: 3),
                     Text(
-                      'Listens in the background while the service is enabled.',
+                      _isDefaultAssistant
+                          ? 'Listens in the background while the service is enabled.'
+                          : 'Set Kritha as Default Assistant above to enable Hey Kritha.',
                       style: TextStyle(
                         color: KrithaColors.textMuted,
                         fontSize: KrithaText.sizeXs,
@@ -155,7 +181,12 @@ class _WakeWordControlState extends ConsumerState<WakeWordControl> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               else
-                Switch(value: _enabled, onChanged: _available ? _toggle : null),
+                Switch(
+                  value: _enabled,
+                  onChanged: (_available && _isDefaultAssistant)
+                      ? _toggle
+                      : null,
+                ),
             ],
           ),
           SizedBox(height: KrithaSpacing.s12),

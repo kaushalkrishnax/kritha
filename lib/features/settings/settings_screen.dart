@@ -9,6 +9,7 @@ import '../../widgets/create_popup.dart';
 import '../chat/chat_controller.dart';
 import '../chat/widgets/chat_sidebar.dart';
 import 'widgets/data_backup_dialog.dart';
+import 'widgets/permissions_sheet.dart';
 import 'widgets/personalize_section.dart';
 import 'widgets/settings_primitives.dart';
 import 'widgets/voice_section.dart';
@@ -41,9 +42,9 @@ class SettingsScreen extends ConsumerWidget {
                   padding: EdgeInsets.fromLTRB(16, 8, 16, 32),
                   children: [
                     const SettingsSectionLabel('VOICE'),
-                    const WakeWordControl(),
-                    SizedBox(height: KrithaSpacing.s12),
                     const DefaultAssistantControl(),
+                    SizedBox(height: KrithaSpacing.s12),
+                    const WakeWordControl(),
                     SizedBox(height: KrithaSpacing.s12),
                     const TtsSettingsControl(),
                     SizedBox(height: 22),
@@ -77,6 +78,14 @@ class SettingsScreen extends ConsumerWidget {
                     SettingsCard(
                       child: Column(
                         children: [
+                          SettingsActionRow(
+                            icon: HugeIcons.strokeRoundedShieldKey,
+                            label: 'Permissions',
+                            description:
+                                'Default assistant, microphone, notifications, and device access.',
+                            onTap: () => showPermissionsSheet(context),
+                          ),
+                          const SettingsRowDivider(),
                           SettingsActionRow(
                             icon: HugeIcons.strokeRoundedArchive,
                             label: 'Archived chats',

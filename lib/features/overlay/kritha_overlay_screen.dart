@@ -5,6 +5,7 @@ import 'package:hugeicons/hugeicons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme.dart';
+import '../../models/chat_activity.dart';
 import '../../models/chat_message.dart';
 import '../../services/wake_word_bridge.dart';
 import '../../services/wake_word_controller.dart';
@@ -13,6 +14,7 @@ import '../chat/chat_controller.dart';
 import '../chat/dictation_controller.dart';
 import '../chat/live_talk_controller.dart';
 import '../chat/speech_playback_controller.dart';
+import '../chat/widgets/activity_card.dart';
 import '../chat/widgets/composer/chat_composer.dart';
 import '../chat/widgets/markdown_view.dart';
 import '../chat/widgets/response_actions.dart';
@@ -57,8 +59,12 @@ class _KrithaOverlayScreenState extends ConsumerState<KrithaOverlayScreen> {
     final latestAssistant =
         messages.where((m) => m.role == ChatRole.assistant).lastOrNull;
     final streaming = chat?.streamingText;
+    final streamingSegments = chat?.streamingSegments ?? const <ChatSegment>[];
     final sending = chat?.sending ?? false;
     final failure = chat?.failure;
+    final visibleSegments = streamingSegments.isNotEmpty
+        ? streamingSegments
+        : (!sending ? (latestAssistant?.segments ?? const <ChatSegment>[]) : const <ChatSegment>[]);
 
     final replyText = (streaming != null && streaming.isNotEmpty)
         ? streaming
@@ -112,7 +118,10 @@ class _KrithaOverlayScreenState extends ConsumerState<KrithaOverlayScreen> {
                       ),
                     ),
                   ),
-                if (replyText.isNotEmpty || sending || failure != null)
+                if (replyText.isNotEmpty ||
+                    visibleSegments.isNotEmpty ||
+                    sending ||
+                    failure != null)
                   Padding(
                     padding: EdgeInsets.fromLTRB(
                       KrithaSpacing.s16,
@@ -155,6 +164,21 @@ class _KrithaOverlayScreenState extends ConsumerState<KrithaOverlayScreen> {
                                   ),
                                 ],
                               ),
+                              if (visibleSegments.isNotEmpty)
+                                for (final seg in visibleSegments)
+                                  if (seg.kind == ChatSegmentKind.activity &&
+                                      seg.activity != null)
+                                    ActivityCard(
+                                      activity: seg.activity!,
+                                      isExpanded: seg.activity!.isExpanded,
+                                      onToggle: () => ref
+                                          .read(chatControllerProvider.notifier)
+                                          .toggleStreamingActivityExpanded(
+                                            seg.activity!.id,
+                                          ),
+                                    )
+                                  else if (seg.text.isNotEmpty)
+                                    MarkdownView(data: seg.text),
                               if (failure != null && !sending)
                                 Text(
                                   failure.message,
@@ -163,15 +187,11 @@ class _KrithaOverlayScreenState extends ConsumerState<KrithaOverlayScreen> {
                                     fontSize: KrithaText.sizeSm,
                                   ),
                                 )
-                              else if (replyText.isEmpty && sending)
-                                Text(
-                                  'Thinking…',
-                                  style: TextStyle(
-                                    color: KrithaColors.accentLightBlue,
-                                    fontStyle: FontStyle.italic,
-                                  ),
-                                )
-                              else
+                              else if (visibleSegments.isEmpty &&
+                                  replyText.isEmpty &&
+                                  sending)
+                                const WorkingIndicatorRow()
+                              else if (visibleSegments.isEmpty)
                                 MarkdownView(data: replyText),
                               if (replyText.isNotEmpty &&
                                   !sending &&

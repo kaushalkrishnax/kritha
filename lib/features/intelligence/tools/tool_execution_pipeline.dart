@@ -194,25 +194,33 @@ class ToolExecutionPipeline {
     final existingNames = {for (final t in activeTools) t.name};
 
     if (embeddingService != null) {
-      final candidates = await embeddingService!.searchTopTools(
-        query,
-        limit: limit,
-      );
-      for (final candidate in candidates) {
-        final registered = registry.find(candidate.tool.id);
-        if (registered == null || !registered.enabled || registered.isInternal) {
-          continue;
+      try {
+        final candidates = await embeddingService!.searchTopTools(
+          query,
+          limit: limit,
+        );
+        for (final candidate in candidates) {
+          final registered = registry.find(candidate.tool.id);
+          if (registered == null ||
+              !registered.enabled ||
+              registered.isInternal) {
+            continue;
+          }
+          if (existingNames.add(registered.definition.name)) {
+            activeTools.add(registered.definition);
+          }
+          matched.add({
+            'name': registered.definition.name,
+            'displayName': candidate.tool.displayName,
+            'description': registered.definition.description,
+          });
         }
-        if (existingNames.add(registered.definition.name)) {
-          activeTools.add(registered.definition);
-        }
-        matched.add({
-          'name': registered.definition.name,
-          'displayName': candidate.tool.displayName,
-          'description': registered.definition.description,
-        });
+      } on Object {
+        // Fall through to in-memory registry search below.
       }
-    } else {
+    }
+
+    if (matched.isEmpty) {
       final lowerTerms = query
           .toLowerCase()
           .split(RegExp(r'[^a-z0-9_]+'))
@@ -231,7 +239,11 @@ class ToolExecutionPipeline {
         scored.add((tool, score));
       }
       scored.sort((a, b) => b.$2.compareTo(a.$2));
-      for (final entry in scored.take(limit)) {
+      // Prefer tools that actually match at least one term; fall back to
+      // top-scored entries only when nothing matched at all.
+      final positiveScored = scored.where((e) => e.$2 > 0).toList();
+      final pool = positiveScored.isNotEmpty ? positiveScored : scored;
+      for (final entry in pool.take(limit)) {
         final tool = entry.$1;
         if (existingNames.add(tool.definition.name)) {
           activeTools.add(tool.definition);
@@ -336,22 +348,66 @@ class ToolExecutionPipeline {
     final prep = await _prepareRouting(request, lastUserText);
 
     if (prep.deterministicCall != null) {
+      final call = prep.deterministicCall!;
+      final callId = call.id ?? '${call.name}_det_0';
+      final reg = registry.find(call.name);
+      final runningStatus =
+          reg?.effectiveRunningStatus ?? 'Calling tool: ${call.name}';
+      final completedStatus =
+          reg?.effectiveCompletedStatus ?? 'Called tool: ${call.name}';
+
+      yield AiResponse(
+        text: '',
+        modelId: request.modelId ?? '',
+        latency: Duration.zero,
+        metadata: {'tool_status': 'running', 'tool_name': call.name},
+        providerMetadata: {
+          'agentic_events': [
+            {
+              'type': 'tool_running',
+              'callId': callId,
+              'toolId': call.name,
+              'arguments': call.arguments,
+              'runningStatus': runningStatus,
+              'completedStatus': completedStatus,
+            },
+          ],
+        },
+      );
+
       await onToolInvoked?.call();
-      await onToolUsed?.call(prep.deterministicCall!.name);
-      final result = await registry.execute(prep.deterministicCall!);
+      await onToolUsed?.call(call.name);
+      final result = await registry.execute(call);
       final rawToolResponse = result.result['tool_response'];
       final responseText =
           rawToolResponse is String && rawToolResponse.trim().isNotEmpty
           ? rawToolResponse.trim()
           : jsonEncode(result.result);
+
       yield AiResponse(
         text: responseText,
         modelId: request.modelId ?? '',
         latency: Duration.zero,
-        toolCalls: [prep.deterministicCall!],
+        toolCalls: [call],
         metadata: {
           'tool_layer': 'deterministic',
+          'tool_status': 'completed',
+          'tool_name': call.name,
           'tool_result': jsonEncode(result.result),
+        },
+        providerMetadata: {
+          'agentic_events': [
+            {
+              'type': 'tool_completed',
+              'callId': callId,
+              'toolId': call.name,
+              'output': result.result,
+              'isError': result.isError,
+              'completedStatus': completedStatus,
+            },
+            if (responseText.isNotEmpty)
+              {'type': 'text_delta', 'delta': responseText},
+          ],
         },
       );
       return;

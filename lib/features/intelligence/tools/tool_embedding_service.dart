@@ -271,23 +271,30 @@ class ToolEmbeddingService {
       ];
     }
 
-    if (await embedder.isAvailable()) {
-      final indexedIds = await vectorStore.indexedToolIds();
-      if (indexedIds.isNotEmpty) {
-        final queryVector = await embedder.embed(query);
-        final matches = await vectorStore.searchNearest(
-          queryVector,
-          limit: limit,
-          allowedToolIds: byId.keys.toSet(),
-        );
-        if (matches.isNotEmpty) {
-          return [
-            for (final match in matches)
-              if (byId[match.toolId] != null)
-                ToolSearchCandidate(tool: byId[match.toolId]!, score: match.score),
-          ];
+    try {
+      if (await embedder.isAvailable()) {
+        final indexedIds = await vectorStore.indexedToolIds();
+        if (indexedIds.isNotEmpty) {
+          final queryVector = await embedder.embed(query);
+          final matches = await vectorStore.searchNearest(
+            queryVector,
+            limit: limit,
+            allowedToolIds: byId.keys.toSet(),
+          );
+          if (matches.isNotEmpty) {
+            return [
+              for (final match in matches)
+                if (byId[match.toolId] != null)
+                  ToolSearchCandidate(
+                    tool: byId[match.toolId]!,
+                    score: match.score,
+                  ),
+            ];
+          }
         }
       }
+    } on Object {
+      // Fall back to keyword search when local embedding or vector lookup fails.
     }
 
     return _keywordFallback(query, eligible, limit: limit);
@@ -325,6 +332,8 @@ class ToolEmbeddingService {
       scored.add(ToolSearchCandidate(tool: tool, score: score));
     }
     scored.sort((a, b) => b.score.compareTo(a.score));
-    return scored.take(limit).toList();
+    final positive = scored.where((c) => c.score > 0).toList();
+    final pool = positive.isNotEmpty ? positive : scored;
+    return pool.take(limit).toList();
   }
 }

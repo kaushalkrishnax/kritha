@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
@@ -28,9 +29,11 @@ import 'package:kritha/features/intelligence/providers/remote/mistral_provider.d
 import 'package:kritha/features/intelligence/providers/remote/oai_spec_provider.dart';
 import 'package:kritha/features/intelligence/providers/remote/openrouter_provider.dart';
 import 'package:kritha/features/intelligence/tools/catalog/builtin_tools.dart';
+import 'package:kritha/features/intelligence/tools/tool_embedding_service.dart';
 import 'package:kritha/features/intelligence/tools/tool_execution_pipeline.dart';
 import 'package:kritha/features/intelligence/tools/tool_registry.dart';
 import 'package:kritha/features/intelligence/tools/tool_seed_catalog.dart';
+import 'package:kritha/features/intelligence/tools/tool_vector_store.dart';
 import 'package:kritha/models/chat_activity.dart';
 import 'package:kritha/models/chat_message.dart';
 import 'package:litertlm/litertlm.dart' as lite;
@@ -137,8 +140,17 @@ void main() {
           streamGenerate: (_) => const Stream.empty(),
         )
         .toList();
-    expect(detStream.single.text, startsWith('Coin landed on '));
-    expect(detStream.single.text, isNot(startsWith('{')));
+    expect(detStream.length, 2);
+    expect(
+      (detStream.first.providerMetadata['agentic_events'] as List).first['type'],
+      'tool_running',
+    );
+    expect(detStream.last.text, startsWith('Coin landed on '));
+    expect(detStream.last.text, isNot(startsWith('{')));
+    expect(
+      (detStream.last.providerMetadata['agentic_events'] as List).map((e) => e['type']),
+      containsAll(['tool_completed', 'text_delta']),
+    );
 
     var turn = 0;
     final agenticEvents = <Map<String, dynamic>>[];
@@ -669,4 +681,173 @@ void main() {
     expect(reloaded.single.segments[2].kind, ChatSegmentKind.activity);
     expect(reloaded.single.segments[3].text, 'Final reply');
   });
+
+  testWidgets(
+    'MessageList preserves streamingSegments activities when sending is false and failure occurs',
+    (tester) async {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final scrollController = ScrollController();
+      addTearDown(scrollController.dispose);
+
+      const preserved = ChatActivity(
+        id: 'act-fail-1',
+        isCompleted: true,
+        items: [
+          ActivityItem(
+            id: 'call-fail-1',
+            kind: ActivityItemKind.tool,
+            callId: 'c1',
+            toolId: 'search_tools',
+            runningStatus: 'Searching tools',
+            completedStatus: 'Searched tools',
+            arguments: {'query': 'alarm'},
+            output: {'tools': []},
+            isCompleted: true,
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            speechPlaybackProvider.overrideWith(_StubSpeechNotifier.new),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: MessageList(
+                messages: [
+                  ChatMessage(
+                    id: 'u1',
+                    role: ChatRole.user,
+                    text: 'Set an alarm',
+                    createdAt: DateTime(2026, 11, 30, 0, 10),
+                  ),
+                ],
+                sending: false,
+                streamingText: null,
+                streamingSegments: const [ChatSegment.activity(preserved)],
+                failure: const ChatFailure(
+                  sessionId: 's1',
+                  message: 'The selected model could not answer. Try again.',
+                  retryable: true,
+                ),
+                onRetry: () {},
+                scrollController: scrollController,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byKey(const ValueKey('activity-toggle-act-fail-1')), findsOneWidget);
+      expect(find.text('Searched tools'), findsOneWidget);
+      expect(find.byKey(const ValueKey('reply-failure')), findsOneWidget);
+    },
+  );
+
+  test('ToolExecutionPipeline search_tools falls back when embedder throws', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final registry = ToolRegistry();
+    registry.register(
+      RegisteredTool(
+        definition: const ToolDefinition(
+          name: 'weather_lookup',
+          description: 'Get the current weather forecast for a city.',
+        ),
+        tier: ToolTier.abstractTool,
+        displayName: 'Weather Lookup',
+        execute: (call) => {'tool_response': 'Sunny in ${call.arguments['city']}'},
+      ),
+    );
+
+    final vectorStore = ToolVectorStore(db, dimensions: 2);
+    await vectorStore.upsertEmbedding(
+      'weather_lookup',
+      Float32List.fromList([1.0, 0.0]),
+    );
+    final embeddingService = ToolEmbeddingService(
+      db: db,
+      vectorStore: vectorStore,
+      embedder: _ThrowingEmbedder(),
+    );
+
+    final pipeline = ToolExecutionPipeline(
+      registry: registry,
+      embeddingService: embeddingService,
+    );
+
+    var turn = 0;
+    final events = await pipeline
+        .stream(
+          request: AiRequest(
+            messages: [AiMessage.user('Check weather in Paris')],
+          ),
+          streamGenerate: (req) async* {
+            turn++;
+            if (turn == 1) {
+              yield const AiResponse(
+                text: '',
+                modelId: 'm',
+                latency: Duration.zero,
+                toolCalls: [
+                  ToolCall(
+                    id: 'call_search',
+                    name: searchToolsName,
+                    arguments: {'query': 'weather'},
+                  ),
+                ],
+              );
+            } else {
+              // weather_lookup should have been unlocked by keyword/registry fallback.
+              expect(
+                req.tools.any((t) => t.name == 'weather_lookup'),
+                isTrue,
+              );
+              yield const AiResponse(
+                text: 'Found weather tool.',
+                modelId: 'm',
+                latency: Duration.zero,
+              );
+            }
+          },
+        )
+        .toList();
+
+    expect(turn, 2);
+    expect(events.last.text, 'Found weather tool.');
+  });
+
+  test('ToolRegistry.execute marks permission_denied and unavailable as isError', () async {
+    final registry = ToolRegistry();
+    registry.register(
+      RegisteredTool(
+        definition: const ToolDefinition(
+          name: 'perm_tool',
+          description: 'Needs permission',
+        ),
+        execute: (_) => const {
+          'status': 'permission_denied',
+          'tool_response': 'Please allow Camera permission',
+        },
+      ),
+    );
+    final res = await registry.execute(
+      const ToolCall(id: 'c1', name: 'perm_tool', arguments: {}),
+    );
+    expect(res.isError, isTrue);
+  });
+}
+
+class _ThrowingEmbedder implements TextEmbedder {
+  @override
+  Future<bool> isAvailable() async => true;
+
+  @override
+  Future<Float32List> embed(String text) async {
+    throw PlatformException(code: 'EMBED_ERR', message: 'native failure');
+  }
 }

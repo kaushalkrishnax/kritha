@@ -304,8 +304,12 @@ class ToolRegistry {
     }
     try {
       final output = await tool.execute(call);
+      final status = output['status'];
       final isError =
-          output['status'] == 'error' ||
+          status == 'error' ||
+          status == 'permission_denied' ||
+          status == 'permission_required' ||
+          status == 'unavailable' ||
           (output['error'] is String &&
               (output['error'] as String).trim().isNotEmpty);
       return ToolResult(

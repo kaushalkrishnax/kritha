@@ -182,7 +182,7 @@ final abstractToolsProvider = Provider<List<ToolRow>>((ref) {
   final rows = ref.watch(allToolRowsProvider).value ?? const <ToolRow>[];
   return [
     for (final row in rows)
-      if (row.enabled && row.isAbstract && !row.isInternal) row,
+      if (row.enabled && !row.isInternal) row,
   ];
 });
 

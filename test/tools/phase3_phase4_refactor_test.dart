@@ -162,11 +162,13 @@ void main() {
       await tester.enterText(find.byType(TextField).first, 'toggle_flashlight');
       await tester.pumpAndSettle();
 
-      expect(find.byIcon(Icons.lock_outline), findsWidgets);
-      final deleteBtn = tester.widget<IconButton>(
+      // Collapsed card hides Built-in tag, lock icon, and delete button.
+      expect(find.text('Built-in'), findsNothing);
+      expect(find.byIcon(Icons.lock_outline), findsNothing);
+      expect(
         find.byKey(const ValueKey('delete-tool-toggle_flashlight')),
+        findsNothing,
       );
-      expect(deleteBtn.onPressed, isNull);
     },
   );
 
