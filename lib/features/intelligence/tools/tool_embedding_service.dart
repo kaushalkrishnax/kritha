@@ -1,17 +1,39 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
 import '../../../data/app_database.dart';
+import '../providers/local/embedding_gemma_runtime.dart';
 import 'tool_vector_store.dart';
 
-// Hugging Face repository identifier for the system EmbeddingGemma LiteRT-LM bundle.
-const embeddingGemmaModelId = 'litert-community/embeddinggemma-300m';
-const embeddingGemmaFileName = 'embeddinggemma-300m.litertlm';
+// Hugging Face Storage Bucket identifiers and direct /resolve/<filename> URLs.
+const embeddingGemmaModelId = 'kaushalkrishnax/embeddinggemma-300m-bucket';
+const embeddingGemmaFileName =
+    'embeddinggemma-300M_seq512_mixed-precision.tflite';
+const embeddingGemmaTokenizerFileName = 'sentencepiece.model';
+const embeddingGemmaBucketResolveBase =
+    'https://huggingface.co/buckets/kaushalkrishnax/embeddinggemma-300m-bucket/resolve';
+const embeddingGemmaModelUrl =
+    '$embeddingGemmaBucketResolveBase/$embeddingGemmaFileName';
+const embeddingGemmaTokenizerUrl =
+    '$embeddingGemmaBucketResolveBase/$embeddingGemmaTokenizerFileName';
+
+({String directory, String modelPath, String tokenizerPath})
+resolveEmbeddingGemmaPaths(String documentsPath) {
+  final sanitized = embeddingGemmaModelId.replaceAll(
+    RegExp(r'[^a-zA-Z0-9._-]'),
+    '_',
+  );
+  final directory = '$documentsPath/models/$sanitized/default';
+  return (
+    directory: directory,
+    modelPath: '$directory/$embeddingGemmaFileName',
+    tokenizerPath: '$directory/$embeddingGemmaTokenizerFileName',
+  );
+}
 
 // Contract for generating dense float vectors from text.
 abstract interface class TextEmbedder {
@@ -19,23 +41,37 @@ abstract interface class TextEmbedder {
   Future<Float32List> embed(String text);
 }
 
-// Local embedder backed by the installed EmbeddingGemma .litertlm bundle.
+// Local embedder backed by the installed EmbeddingGemma TFLite + SentencePiece bundle.
 class EmbeddingGemmaTextEmbedder implements TextEmbedder {
   EmbeddingGemmaTextEmbedder({
     required this.resolveModelPath,
+    this.resolveTokenizerPath,
     this.dimensions = 768,
     this.onEmbed,
-  });
+    EmbeddingGemmaRuntime? runtime,
+  }) : _runtime = runtime ?? EmbeddingGemmaRuntime(dimensions: dimensions);
 
   final Future<String?> Function() resolveModelPath;
+  final Future<String?> Function()? resolveTokenizerPath;
   final int dimensions;
   final Future<Float32List> Function(String modelPath, String text)? onEmbed;
+  final EmbeddingGemmaRuntime _runtime;
+
+  Future<String?> _resolvedTokenizerPath(String modelPath) async {
+    if (resolveTokenizerPath != null) {
+      return resolveTokenizerPath!();
+    }
+    return '${File(modelPath).parent.path}/$embeddingGemmaTokenizerFileName';
+  }
 
   @override
   Future<bool> isAvailable() async {
     final path = await resolveModelPath();
     if (path == null || path.trim().isEmpty) return false;
-    return File(path).exists();
+    if (!await File(path).exists()) return false;
+    final tokenizerPath = await _resolvedTokenizerPath(path);
+    if (tokenizerPath == null || tokenizerPath.trim().isEmpty) return false;
+    return File(tokenizerPath).exists();
   }
 
   @override
@@ -47,36 +83,17 @@ class EmbeddingGemmaTextEmbedder implements TextEmbedder {
     if (onEmbed != null) {
       return onEmbed!(path, text);
     }
-    return _deterministicProjection(text, dimensions);
-  }
-
-  // Fallback normalized character n-gram projection when native embedding
-  // extraction is not wired on the current host runtime.
-  static Float32List _deterministicProjection(String text, int dimensions) {
-    final vector = Float32List(dimensions);
-    final normalized = text.toLowerCase().trim();
-    if (normalized.isEmpty) return vector;
-    final tokens = normalized.split(RegExp(r'\s+'));
-    for (final token in tokens) {
-      if (token.isEmpty) continue;
-      final hash = sha256.convert(utf8.encode(token)).bytes;
-      for (var i = 0; i < 8; i++) {
-        final idx = ((hash[i * 2] << 8) | hash[i * 2 + 1]) % dimensions;
-        final sign = (hash[i + 16] & 1) == 0 ? 1.0 : -1.0;
-        vector[idx] += sign;
-      }
+    final tokenizerPath = await _resolvedTokenizerPath(path);
+    if (tokenizerPath == null ||
+        tokenizerPath.trim().isEmpty ||
+        !await File(tokenizerPath).exists()) {
+      throw StateError('EmbeddingGemma tokenizer is not installed.');
     }
-    var norm = 0.0;
-    for (var i = 0; i < dimensions; i++) {
-      norm += vector[i] * vector[i];
-    }
-    if (norm > 0) {
-      final inv = 1.0 / math.sqrt(norm);
-      for (var i = 0; i < dimensions; i++) {
-        vector[i] *= inv;
-      }
-    }
-    return vector;
+    return _runtime.embed(
+      modelPath: path,
+      tokenizerPath: tokenizerPath,
+      text: text,
+    );
   }
 }
 

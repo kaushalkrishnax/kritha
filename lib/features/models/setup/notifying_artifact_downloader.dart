@@ -2,16 +2,22 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../services/download_manager.dart';
 import '../../../services/download_notifications.dart';
 import '../catalogue/catalogue_providers.dart';
 import 'model_artifact_storage.dart';
 
 /// Wraps a downloader so every transfer owns a synchronized system notification.
 class NotifyingArtifactDownloader implements ModelArtifactDownloader {
-  const NotifyingArtifactDownloader(this._delegate, this._coordinator);
+  const NotifyingArtifactDownloader(
+    this._delegate,
+    this._coordinator, {
+    this.manager,
+  });
 
   final ModelArtifactDownloader _delegate;
   final DownloadNotificationCoordinator _coordinator;
+  final KrithaDownloadManager? manager;
 
   @override
   ModelArtifactDownload start({
@@ -36,6 +42,7 @@ class NotifyingArtifactDownloader implements ModelArtifactDownloader {
     download = NotifyingArtifactDownload(
       inner: inner,
       coordinator: _coordinator,
+      manager: manager,
       notification: DownloadNotification(
         id: id,
         modelName: repositoryId,
@@ -53,11 +60,13 @@ class NotifyingArtifactDownload implements ModelArtifactDownload {
     required this.inner,
     required this.coordinator,
     required this.notification,
+    this.manager,
   });
 
   final ModelArtifactDownload inner;
   final DownloadNotificationCoordinator coordinator;
   final DownloadNotification notification;
+  final KrithaDownloadManager? manager;
   int _received = 0;
   int _total = 0;
 
@@ -88,9 +97,29 @@ class NotifyingArtifactDownload implements ModelArtifactDownload {
     );
     unawaited(
       inner.done.then<void>(
-        (_) => coordinator.complete(notification.id),
-        onError: (Object _, StackTrace _) =>
-            coordinator.complete(notification.id),
+        (_) {
+          manager?.reportExternalProgress(
+            id: notification.id,
+            title: notification.modelName,
+            subtitle: notification.fileName,
+            status: DownloadTaskStatus.completed,
+            receivedBytes: _received,
+            totalBytes: _total,
+          );
+          return coordinator.complete(notification.id);
+        },
+        onError: (Object error, StackTrace _) {
+          manager?.reportExternalProgress(
+            id: notification.id,
+            title: notification.modelName,
+            subtitle: notification.fileName,
+            status: DownloadTaskStatus.failed,
+            receivedBytes: _received,
+            totalBytes: _total,
+            error: KrithaDownloadManager.formatError(error),
+          );
+          return coordinator.complete(notification.id);
+        },
       ),
     );
   }
@@ -98,6 +127,16 @@ class NotifyingArtifactDownload implements ModelArtifactDownload {
   void updateProgress(int received, int total) {
     _received = received;
     if (total > 0) _total = total;
+    manager?.reportExternalProgress(
+      id: notification.id,
+      title: notification.modelName,
+      subtitle: notification.fileName,
+      status: inner.isPaused
+          ? DownloadTaskStatus.paused
+          : DownloadTaskStatus.downloading,
+      receivedBytes: _received,
+      totalBytes: _total,
+    );
     unawaited(
       coordinator.updateProgress(
         notification.id,
@@ -116,18 +155,42 @@ class NotifyingArtifactDownload implements ModelArtifactDownload {
   @override
   void pause() {
     inner.pause();
+    manager?.reportExternalProgress(
+      id: notification.id,
+      title: notification.modelName,
+      subtitle: notification.fileName,
+      status: DownloadTaskStatus.paused,
+      receivedBytes: _received,
+      totalBytes: _total,
+    );
     unawaited(coordinator.markPaused(notification.id));
   }
 
   @override
   void resume() {
     inner.resume();
+    manager?.reportExternalProgress(
+      id: notification.id,
+      title: notification.modelName,
+      subtitle: notification.fileName,
+      status: DownloadTaskStatus.downloading,
+      receivedBytes: _received,
+      totalBytes: _total,
+    );
     unawaited(coordinator.markResumed(notification.id));
   }
 
   @override
   void cancel() {
     inner.cancel();
+    manager?.reportExternalProgress(
+      id: notification.id,
+      title: notification.modelName,
+      subtitle: notification.fileName,
+      status: DownloadTaskStatus.cancelled,
+      receivedBytes: _received,
+      totalBytes: _total,
+    );
     unawaited(coordinator.complete(notification.id));
   }
 }
@@ -138,5 +201,6 @@ final modelArtifactDownloaderProvider = Provider<ModelArtifactDownloader>((
   return NotifyingArtifactDownloader(
     HubArtifactDownloader(ref.watch(huggingFaceHubClientProvider)),
     ref.watch(downloadNotificationCoordinatorProvider),
+    manager: ref.watch(downloadManagerProvider),
   );
 });

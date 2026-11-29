@@ -1,4 +1,5 @@
 import '../../models/tool_models.dart';
+import '../device_tool_executor.dart';
 import '../tool_registry.dart';
 
 // Registers OEM-specific productivity and device app connectors.
@@ -23,7 +24,7 @@ List<RegisteredTool> buildOemConnectorTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {'status': 'ok', 'action': 'oem_samsung_notes', ...call.arguments},
+    execute: (_) => unimplementedToolResult('oem_samsung_notes'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -47,11 +48,7 @@ List<RegisteredTool> buildOemConnectorTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'oem_samsung_calendar',
-      ...call.arguments,
-    },
+    execute: (_) => unimplementedToolResult('oem_samsung_calendar'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -74,11 +71,7 @@ List<RegisteredTool> buildOemConnectorTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'oem_samsung_reminder',
-      ...call.arguments,
-    },
+    execute: (_) => unimplementedToolResult('oem_samsung_reminder'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -100,7 +93,7 @@ List<RegisteredTool> buildOemConnectorTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {'status': 'ok', 'action': 'oem_samsung_clock', ...call.arguments},
+    execute: (_) => unimplementedToolResult('oem_samsung_clock'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -116,11 +109,7 @@ List<RegisteredTool> buildOemConnectorTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'oem_samsung_gallery',
-      ...call.arguments,
-    },
+    execute: (_) => unimplementedToolResult('oem_samsung_gallery'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -142,7 +131,7 @@ List<RegisteredTool> buildOemConnectorTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {'status': 'ok', 'action': 'oem_oneplus_notes', ...call.arguments},
+    execute: (_) => unimplementedToolResult('oem_oneplus_notes'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -169,11 +158,7 @@ List<RegisteredTool> buildOemConnectorTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'oem_oppo_notes_calendar',
-      ...call.arguments,
-    },
+    execute: (_) => unimplementedToolResult('oem_oppo_notes_calendar'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -199,11 +184,7 @@ List<RegisteredTool> buildOemConnectorTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'oem_xiaomi_notes_calendar',
-      ...call.arguments,
-    },
+    execute: (_) => unimplementedToolResult('oem_xiaomi_notes_calendar'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -229,11 +210,7 @@ List<RegisteredTool> buildOemConnectorTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'oem_honor_notes_calendar',
-      ...call.arguments,
-    },
+    execute: (_) => unimplementedToolResult('oem_honor_notes_calendar'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -260,10 +237,6 @@ List<RegisteredTool> buildOemConnectorTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'oem_lenovo_tecno_connectors',
-      ...call.arguments,
-    },
+    execute: (_) => unimplementedToolResult('oem_lenovo_tecno_connectors'),
   ),
 ];

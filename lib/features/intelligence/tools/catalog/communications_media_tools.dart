@@ -1,4 +1,5 @@
 import '../../models/tool_models.dart';
+import '../device_tool_executor.dart';
 import '../tool_registry.dart';
 
 // Registers communications, notifications, media playback, and UI automation tools.
@@ -42,11 +43,7 @@ List<RegisteredTool> buildCommunicationsMediaTools() => [
         },
       ),
     ],
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'control_media_playback',
-      ...call.arguments,
-    },
+    execute: (_) => unimplementedToolResult('control_media_playback'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -65,11 +62,7 @@ List<RegisteredTool> buildCommunicationsMediaTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'read_notifications',
-      ...call.arguments,
-    },
+    execute: (_) => unimplementedToolResult('read_notifications'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -89,11 +82,7 @@ List<RegisteredTool> buildCommunicationsMediaTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'reply_notification',
-      ...call.arguments,
-    },
+    execute: (_) => unimplementedToolResult('reply_notification'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -113,11 +102,7 @@ List<RegisteredTool> buildCommunicationsMediaTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'screen_ui_automation',
-      ...call.arguments,
-    },
+    execute: (_) => unimplementedToolResult('screen_ui_automation'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -137,11 +122,7 @@ List<RegisteredTool> buildCommunicationsMediaTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'make_phone_call',
-      ...call.arguments,
-    },
+    execute: (_) => unimplementedToolResult('make_phone_call'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -165,11 +146,7 @@ List<RegisteredTool> buildCommunicationsMediaTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'get_call_logs',
-      ...call.arguments,
-    },
+    execute: (_) => unimplementedToolResult('get_call_logs'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -190,7 +167,7 @@ List<RegisteredTool> buildCommunicationsMediaTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {'status': 'ok', 'action': 'send_sms', ...call.arguments},
+    execute: (_) => unimplementedToolResult('send_sms'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -211,11 +188,7 @@ List<RegisteredTool> buildCommunicationsMediaTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'send_whatsapp_message',
-      ...call.arguments,
-    },
+    execute: (_) => unimplementedToolResult('send_whatsapp_message'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -240,10 +213,6 @@ List<RegisteredTool> buildCommunicationsMediaTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'make_whatsapp_call',
-      ...call.arguments,
-    },
+    execute: (_) => unimplementedToolResult('make_whatsapp_call'),
   ),
 ];

@@ -1,4 +1,5 @@
 import '../../models/tool_models.dart';
+import '../device_tool_executor.dart';
 import '../tool_registry.dart';
 
 // Registers Google Workspace, search, maps, travel, code, RAG, media gen, and memory tools.
@@ -21,7 +22,7 @@ List<RegisteredTool> buildWorkspaceIntelligenceTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {'status': 'ok', 'action': 'gmail_search_read', ...call.arguments},
+    execute: (_) => unimplementedToolResult('gmail_search_read'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -48,7 +49,7 @@ List<RegisteredTool> buildWorkspaceIntelligenceTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {'status': 'ok', 'action': 'gmail_draft_send', ...call.arguments},
+    execute: (_) => unimplementedToolResult('gmail_draft_send'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -65,11 +66,7 @@ List<RegisteredTool> buildWorkspaceIntelligenceTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'google_drive_search',
-      ...call.arguments,
-    },
+    execute: (_) => unimplementedToolResult('google_drive_search'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -92,7 +89,7 @@ List<RegisteredTool> buildWorkspaceIntelligenceTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {'status': 'ok', 'action': 'google_docs_manage', ...call.arguments},
+    execute: (_) => unimplementedToolResult('google_docs_manage'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -127,11 +124,7 @@ List<RegisteredTool> buildWorkspaceIntelligenceTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'google_sheets_manage',
-      ...call.arguments,
-    },
+    execute: (_) => unimplementedToolResult('google_sheets_manage'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -156,11 +149,7 @@ List<RegisteredTool> buildWorkspaceIntelligenceTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'google_slides_manage',
-      ...call.arguments,
-    },
+    execute: (_) => unimplementedToolResult('google_slides_manage'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -186,11 +175,7 @@ List<RegisteredTool> buildWorkspaceIntelligenceTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'calendar_manage_events',
-      ...call.arguments,
-    },
+    execute: (_) => unimplementedToolResult('calendar_manage_events'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -219,7 +204,7 @@ List<RegisteredTool> buildWorkspaceIntelligenceTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {'status': 'ok', 'action': 'notes_keep_manage', ...call.arguments},
+    execute: (_) => unimplementedToolResult('notes_keep_manage'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -243,7 +228,7 @@ List<RegisteredTool> buildWorkspaceIntelligenceTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {'status': 'ok', 'action': 'tasks_manage', ...call.arguments},
+    execute: (_) => unimplementedToolResult('tasks_manage'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -270,7 +255,7 @@ List<RegisteredTool> buildWorkspaceIntelligenceTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {'status': 'ok', 'action': 'google_chat_meet', ...call.arguments},
+    execute: (_) => unimplementedToolResult('google_chat_meet'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -296,7 +281,7 @@ List<RegisteredTool> buildWorkspaceIntelligenceTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {'status': 'ok', 'action': 'play_music_media', ...call.arguments},
+    execute: (_) => unimplementedToolResult('play_music_media'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -319,11 +304,7 @@ List<RegisteredTool> buildWorkspaceIntelligenceTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'google_home_control',
-      ...call.arguments,
-    },
+    execute: (_) => unimplementedToolResult('google_home_control'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -344,11 +325,7 @@ List<RegisteredTool> buildWorkspaceIntelligenceTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'google_photos_search',
-      ...call.arguments,
-    },
+    execute: (_) => unimplementedToolResult('google_photos_search'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -364,7 +341,7 @@ List<RegisteredTool> buildWorkspaceIntelligenceTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {'status': 'ok', 'action': 'google_play_store', ...call.arguments},
+    execute: (_) => unimplementedToolResult('google_play_store'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -392,11 +369,7 @@ List<RegisteredTool> buildWorkspaceIntelligenceTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'google_workspace_admin_analytics',
-      ...call.arguments,
-    },
+    execute: (_) => unimplementedToolResult('google_workspace_admin_analytics'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -416,7 +389,7 @@ List<RegisteredTool> buildWorkspaceIntelligenceTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {'status': 'ok', 'action': 'web_search', ...call.arguments},
+    execute: (_) => unimplementedToolResult('web_search'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -433,7 +406,7 @@ List<RegisteredTool> buildWorkspaceIntelligenceTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {'status': 'ok', 'action': 'maps_search_places', ...call.arguments},
+    execute: (_) => unimplementedToolResult('maps_search_places'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -456,11 +429,7 @@ List<RegisteredTool> buildWorkspaceIntelligenceTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'maps_navigation_directions',
-      ...call.arguments,
-    },
+    execute: (_) => unimplementedToolResult('maps_navigation_directions'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -481,11 +450,7 @@ List<RegisteredTool> buildWorkspaceIntelligenceTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'youtube_search_summarize',
-      ...call.arguments,
-    },
+    execute: (_) => unimplementedToolResult('youtube_search_summarize'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -519,11 +484,7 @@ List<RegisteredTool> buildWorkspaceIntelligenceTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'travel_flights_search',
-      ...call.arguments,
-    },
+    execute: (_) => unimplementedToolResult('travel_flights_search'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -551,11 +512,7 @@ List<RegisteredTool> buildWorkspaceIntelligenceTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'travel_hotels_search',
-      ...call.arguments,
-    },
+    execute: (_) => unimplementedToolResult('travel_hotels_search'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -576,11 +533,7 @@ List<RegisteredTool> buildWorkspaceIntelligenceTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'code_execution_sandbox',
-      ...call.arguments,
-    },
+    execute: (_) => unimplementedToolResult('code_execution_sandbox'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -596,7 +549,7 @@ List<RegisteredTool> buildWorkspaceIntelligenceTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {'status': 'ok', 'action': 'url_context_reader', ...call.arguments},
+    execute: (_) => unimplementedToolResult('url_context_reader'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -621,11 +574,7 @@ List<RegisteredTool> buildWorkspaceIntelligenceTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'local_file_rag_search',
-      ...call.arguments,
-    },
+    execute: (_) => unimplementedToolResult('local_file_rag_search'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -647,11 +596,7 @@ List<RegisteredTool> buildWorkspaceIntelligenceTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'canvas_artifact_editor',
-      ...call.arguments,
-    },
+    execute: (_) => unimplementedToolResult('canvas_artifact_editor'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -673,7 +618,7 @@ List<RegisteredTool> buildWorkspaceIntelligenceTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {'status': 'ok', 'action': 'generate_image', ...call.arguments},
+    execute: (_) => unimplementedToolResult('generate_image'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -693,7 +638,7 @@ List<RegisteredTool> buildWorkspaceIntelligenceTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {'status': 'ok', 'action': 'generate_video', ...call.arguments},
+    execute: (_) => unimplementedToolResult('generate_video'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -709,7 +654,7 @@ List<RegisteredTool> buildWorkspaceIntelligenceTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {'status': 'ok', 'action': 'deep_research', ...call.arguments},
+    execute: (_) => unimplementedToolResult('deep_research'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -726,7 +671,7 @@ List<RegisteredTool> buildWorkspaceIntelligenceTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {'status': 'ok', 'action': 'scheduled_actions', ...call.arguments},
+    execute: (_) => unimplementedToolResult('scheduled_actions'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -748,10 +693,6 @@ List<RegisteredTool> buildWorkspaceIntelligenceTools() => [
       },
     ),
     tier: ToolTier.abstractTool,
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'memory_store_recall',
-      ...call.arguments,
-    },
+    execute: (_) => unimplementedToolResult('memory_store_recall'),
   ),
 ];

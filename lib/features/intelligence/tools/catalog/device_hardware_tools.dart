@@ -1,4 +1,5 @@
 import '../../models/tool_models.dart';
+import '../device_tool_executor.dart';
 import '../tool_registry.dart';
 
 // Registers deterministic device hardware, toggle, and system navigation tools.
@@ -24,7 +25,7 @@ List<RegisteredTool> buildDeviceHardwareTools() => [
     patterns: [
       DeterministicToolPattern(
         pattern: RegExp(
-          r'^(?:turn\s+)?(on|off)\s+(?:the\s+)?(?:flashlight|torch)$|^(?:turn\s+)?(?:the\s+)?(?:flashlight|torch)\s+(on|off)$|^toggle\s+(?:the\s+)?(?:flashlight|torch)$',
+          r'^(?:(?:turn|switch)\s+)?(on|off)\s+(?:the\s+)?(?:flashlight|torch)$|^(?:(?:turn|switch)\s+)?(?:the\s+)?(?:flashlight|torch)\s+(on|off)$|^toggle\s+(?:the\s+)?(?:flashlight|torch)$',
           caseSensitive: false,
         ),
         extractArguments: (m) => {
@@ -32,11 +33,7 @@ List<RegisteredTool> buildDeviceHardwareTools() => [
         },
       ),
     ],
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'toggle_flashlight',
-      'state': call.arguments['state'] ?? 'toggle',
-    },
+    execute: (_) => unimplementedToolResult('toggle_flashlight'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -67,11 +64,7 @@ List<RegisteredTool> buildDeviceHardwareTools() => [
         },
       ),
     ],
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'toggle_wifi',
-      'state': call.arguments['state'] ?? 'open_panel',
-    },
+    execute: (_) => unimplementedToolResult('toggle_wifi'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -102,11 +95,7 @@ List<RegisteredTool> buildDeviceHardwareTools() => [
         },
       ),
     ],
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'toggle_bluetooth',
-      'state': call.arguments['state'] ?? 'open_panel',
-    },
+    execute: (_) => unimplementedToolResult('toggle_bluetooth'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -137,11 +126,7 @@ List<RegisteredTool> buildDeviceHardwareTools() => [
         },
       ),
     ],
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'toggle_mobile_data',
-      'state': call.arguments['state'] ?? 'open_panel',
-    },
+    execute: (_) => unimplementedToolResult('toggle_mobile_data'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -172,11 +157,7 @@ List<RegisteredTool> buildDeviceHardwareTools() => [
         },
       ),
     ],
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'toggle_airplane_mode',
-      'state': call.arguments['state'] ?? 'open_panel',
-    },
+    execute: (_) => unimplementedToolResult('toggle_airplane_mode'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -207,11 +188,7 @@ List<RegisteredTool> buildDeviceHardwareTools() => [
         },
       ),
     ],
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'toggle_dnd',
-      'state': call.arguments['state'] ?? 'toggle',
-    },
+    execute: (_) => unimplementedToolResult('toggle_dnd'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -242,11 +219,7 @@ List<RegisteredTool> buildDeviceHardwareTools() => [
         },
       ),
     ],
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'toggle_battery_saver',
-      'state': call.arguments['state'] ?? 'open_panel',
-    },
+    execute: (_) => unimplementedToolResult('toggle_battery_saver'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -277,11 +250,7 @@ List<RegisteredTool> buildDeviceHardwareTools() => [
         },
       ),
     ],
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'toggle_nfc',
-      'state': call.arguments['state'] ?? 'open_panel',
-    },
+    execute: (_) => unimplementedToolResult('toggle_nfc'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -312,11 +281,7 @@ List<RegisteredTool> buildDeviceHardwareTools() => [
         },
       ),
     ],
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'toggle_hotspot',
-      'state': call.arguments['state'] ?? 'open_panel',
-    },
+    execute: (_) => unimplementedToolResult('toggle_hotspot'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -347,11 +312,7 @@ List<RegisteredTool> buildDeviceHardwareTools() => [
         },
       ),
     ],
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'toggle_location',
-      'state': call.arguments['state'] ?? 'open_panel',
-    },
+    execute: (_) => unimplementedToolResult('toggle_location'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -379,11 +340,7 @@ List<RegisteredTool> buildDeviceHardwareTools() => [
         },
       ),
     ],
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'toggle_auto_rotate',
-      'enabled': call.arguments['enabled'] ?? true,
-    },
+    execute: (_) => unimplementedToolResult('toggle_auto_rotate'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -411,11 +368,7 @@ List<RegisteredTool> buildDeviceHardwareTools() => [
         },
       ),
     ],
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'toggle_dark_mode',
-      'enabled': call.arguments['enabled'] ?? true,
-    },
+    execute: (_) => unimplementedToolResult('toggle_dark_mode'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -459,11 +412,7 @@ List<RegisteredTool> buildDeviceHardwareTools() => [
         },
       ),
     ],
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'set_volume',
-      ...call.arguments,
-    },
+    execute: (_) => unimplementedToolResult('set_volume'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -501,11 +450,7 @@ List<RegisteredTool> buildDeviceHardwareTools() => [
         },
       ),
     ],
-    execute: (call) => {
-      'status': 'ok',
-      'action': call.arguments['action'] ?? 'mute',
-      'stream': call.arguments['stream'] ?? 'all',
-    },
+    execute: (_) => unimplementedToolResult('mute_audio'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -539,11 +484,7 @@ List<RegisteredTool> buildDeviceHardwareTools() => [
         },
       ),
     ],
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'set_brightness',
-      ...call.arguments,
-    },
+    execute: (_) => unimplementedToolResult('set_brightness'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -564,17 +505,21 @@ List<RegisteredTool> buildDeviceHardwareTools() => [
       },
     ),
     tier: ToolTier.deterministic,
-    execute: (call) {
-      final raw = call.arguments['timeout_seconds'];
-      final parsed = raw is num
-          ? raw.toInt()
-          : int.tryParse('${raw ?? ''}') ?? 60;
-      return {
-        'status': 'ok',
-        'action': 'set_screen_timeout',
-        'timeout_seconds': parsed,
-      };
-    },
+    patterns: [
+      DeterministicToolPattern(
+        pattern: RegExp(
+          r'^(?:set|change)\s+(?:the\s+)?screen\s+timeout\s+to\s+(\d+)\s*(seconds?|secs?|minutes?|mins?)$',
+          caseSensitive: false,
+        ),
+        extractArguments: (m) {
+          final raw = int.tryParse(m.group(1) ?? '') ?? 60;
+          final unit = (m.group(2) ?? 'seconds').toLowerCase();
+          final seconds = unit.startsWith('m') ? raw * 60 : raw;
+          return {'timeout_seconds': seconds.clamp(15, 1800)};
+        },
+      ),
+    ],
+    execute: (_) => unimplementedToolResult('set_screen_timeout'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -607,11 +552,7 @@ List<RegisteredTool> buildDeviceHardwareTools() => [
         },
       ),
     ],
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'take_photo',
-      ...call.arguments,
-    },
+    execute: (_) => unimplementedToolResult('take_photo'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -626,7 +567,7 @@ List<RegisteredTool> buildDeviceHardwareTools() => [
         pattern: RegExp(r'^take\s+a?\s*screenshot$', caseSensitive: false),
       ),
     ],
-    execute: (_) => {'status': 'ok', 'action': 'take_screenshot'},
+    execute: (_) => unimplementedToolResult('take_screenshot'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -641,7 +582,7 @@ List<RegisteredTool> buildDeviceHardwareTools() => [
         pattern: RegExp(r'^lock\s+(?:the\s+)?screen$', caseSensitive: false),
       ),
     ],
-    execute: (_) => {'status': 'ok', 'action': 'lock_screen'},
+    execute: (_) => unimplementedToolResult('lock_screen'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -662,10 +603,7 @@ List<RegisteredTool> buildDeviceHardwareTools() => [
       },
     ),
     tier: ToolTier.deterministic,
-    execute: (call) => {
-      'status': 'ok',
-      'action': call.arguments['action'] ?? 'open_power_dialog',
-    },
+    execute: (_) => unimplementedToolResult('power_menu_action'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -683,7 +621,7 @@ List<RegisteredTool> buildDeviceHardwareTools() => [
         ),
       ),
     ],
-    execute: (_) => {'status': 'ok', 'action': 'get_battery_status'},
+    execute: (_) => unimplementedToolResult('get_battery_status'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -701,7 +639,7 @@ List<RegisteredTool> buildDeviceHardwareTools() => [
         ),
       ),
     ],
-    execute: (_) => {'status': 'ok', 'action': 'get_storage_status'},
+    execute: (_) => unimplementedToolResult('get_storage_status'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -746,11 +684,7 @@ List<RegisteredTool> buildDeviceHardwareTools() => [
         },
       ),
     ],
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'open_settings_page',
-      'section': call.arguments['section'] ?? 'main',
-    },
+    execute: (_) => unimplementedToolResult('open_settings_page'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -769,17 +703,13 @@ List<RegisteredTool> buildDeviceHardwareTools() => [
     patterns: [
       DeterministicToolPattern(
         pattern: RegExp(
-          r'^open\s+(?!settings\b|http)(.+)$',
+          r'^(?:open|launch|start)\s+(?!settings\b|https?://|www\.)(.+)$',
           caseSensitive: false,
         ),
         extractArguments: (m) => {'app_name': (m.group(1) ?? '').trim()},
       ),
     ],
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'launch_app',
-      ...call.arguments,
-    },
+    execute: (_) => unimplementedToolResult('launch_app'),
   ),
   RegisteredTool(
     definition: const ToolDefinition(
@@ -798,16 +728,12 @@ List<RegisteredTool> buildDeviceHardwareTools() => [
     patterns: [
       DeterministicToolPattern(
         pattern: RegExp(
-          r'^open\s+(https?://\S+)$',
+          r'^(?:open|visit)\s+((?:https?://|www\.)\S+)$',
           caseSensitive: false,
         ),
         extractArguments: (m) => {'url': m.group(1) ?? ''},
       ),
     ],
-    execute: (call) => {
-      'status': 'ok',
-      'action': 'open_url',
-      'url': call.arguments['url'] ?? '',
-    },
+    execute: (_) => unimplementedToolResult('open_url'),
   ),
 ];
