@@ -16,7 +16,9 @@ import 'live_talk_bar.dart';
 import 'normal_composer.dart';
 
 class ChatComposer extends ConsumerWidget {
-  const ChatComposer({super.key});
+  const ChatComposer({super.key, this.fromOverlay = false});
+
+  final bool fromOverlay;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -27,7 +29,10 @@ class ChatComposer extends ConsumerWidget {
     final viewport = viewportOf(MediaQuery.sizeOf(context).width);
 
     final Widget content = dictation.isActive
-        ? DictationBar(key: ValueKey('dictation-bar'))
+        ? DictationBar(
+            key: const ValueKey('dictation-bar'),
+            fromOverlay: fromOverlay,
+          )
         : state.isLiveTalkActive
         ? LiveTalkBar(
             key: const ValueKey('live-talk'),
@@ -40,6 +45,7 @@ class ChatComposer extends ConsumerWidget {
         : NormalComposer(
             key: const ValueKey('normal-composer'),
             viewport: viewport,
+            fromOverlay: fromOverlay,
           );
 
     return Padding(

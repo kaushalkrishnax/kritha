@@ -8,15 +8,14 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import com.kritha.app.MainActivity
 import com.kritha.app.downloads.DownloadNotificationBridge
+import com.kritha.app.tools.DeviceToolsBridge
+import com.kritha.app.tools.LocalEmbeddingsBridge
 import com.kritha.app.voice.KrithaVoiceInteractionSessionService
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.android.FlutterActivityLaunchConfigs
 import io.flutter.embedding.engine.FlutterEngine
 
-/**
- * Translucent assistant overlay activity launched when the wake word fires
- * while the main app is in the background or closed.
- */
+// Translucent assistant overlay activity launched when the wake word or assist gesture fires.
 class KrithaOverlayActivity : FlutterActivity() {
     companion object {
         @Volatile
@@ -30,6 +29,8 @@ class KrithaOverlayActivity : FlutterActivity() {
         }
     }
 
+    private var deviceToolsBridge: DeviceToolsBridge? = null
+
     override fun getInitialRoute(): String = "/overlay"
 
     override fun getBackgroundMode(): FlutterActivityLaunchConfigs.BackgroundMode =
@@ -39,10 +40,25 @@ class KrithaOverlayActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         WakeWordBridge(this, isOverlay = true).register(flutterEngine)
         DownloadNotificationBridge(flutterEngine.dartExecutor.binaryMessenger, this).register()
+        val toolsBridge = DeviceToolsBridge(flutterEngine.dartExecutor.binaryMessenger, this)
+        toolsBridge.register()
+        deviceToolsBridge = toolsBridge
+        LocalEmbeddingsBridge(flutterEngine.dartExecutor.binaryMessenger).register()
         intent?.takeIf { it.hasExtra(MainActivity.EXTRA_WAKE_WORD_CONFIDENCE) }?.let {
             WakeWordEvents.emitToOverlay(it.getFloatExtra(MainActivity.EXTRA_WAKE_WORD_CONFIDENCE, 0f))
             it.removeExtra(MainActivity.EXTRA_WAKE_WORD_CONFIDENCE)
         }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        if (deviceToolsBridge?.onRequestPermissionsResult(requestCode, grantResults) == true) {
+            return
+        }
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

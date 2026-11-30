@@ -111,4 +111,43 @@ abstract final class WakeWordBridge {
       return false;
     }
   }
+
+  static Future<bool> isAccessibilityEnabled() async {
+    try {
+      return await _method.invokeMethod<bool>('isAccessibilityEnabled') ?? false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  static Future<bool> openAccessibilitySettings() async {
+    try {
+      return await _method.invokeMethod<bool>('openAccessibilitySettings') ??
+          false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  static Future<bool> isNotificationListenerEnabled() async {
+    try {
+      return await _method.invokeMethod<bool>(
+            'isNotificationListenerEnabled',
+          ) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  static Future<bool> openNotificationListenerSettings() async {
+    try {
+      return await _method.invokeMethod<bool>(
+            'openNotificationListenerSettings',
+          ) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
 }

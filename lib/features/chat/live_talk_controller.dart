@@ -75,6 +75,7 @@ class LiveTalkNotifier extends Notifier<LiveTalkState> {
     silenceFrameCount: 22,
     maxSpeechFrames: 938,
   );
+  final PcmPreRollRingBuffer _preRollBuffer = PcmPreRollRingBuffer();
   final List<int> _pcmCarry = [];
   final List<int> _utteranceBytes = [];
   int _sessionEpoch = 0;
@@ -126,6 +127,7 @@ class LiveTalkNotifier extends Notifier<LiveTalkState> {
 
     // Activate Live Talk UI immediately so startup feels instant.
     _turnDetector.reset();
+    _preRollBuffer.clear();
     _pcmCarry.clear();
     _utteranceBytes.clear();
     ref.read(composerProvider.notifier)
@@ -225,10 +227,15 @@ class LiveTalkNotifier extends Notifier<LiveTalkState> {
           state.phase == LiveTalkPhase.processing;
       var probability = vadResult.probability;
       if (assistantActive) {
-        _bargeInStreak = probability >= _bargeInSpeechProbability
-            ? _bargeInStreak + 1
-            : 0;
-        if (_bargeInStreak < _bargeInConfirmFrames) probability = 0;
+        if (state.phase != LiveTalkPhase.speaking) {
+          _bargeInStreak = 0;
+          probability = 0;
+        } else {
+          _bargeInStreak = probability >= _bargeInSpeechProbability
+              ? _bargeInStreak + 1
+              : 0;
+          if (_bargeInStreak < _bargeInConfirmFrames) probability = 0;
+        }
       } else {
         _bargeInStreak = 0;
       }
@@ -239,6 +246,7 @@ class LiveTalkNotifier extends Notifier<LiveTalkState> {
           unawaited(_interruptAssistant());
         }
         _utteranceBytes.clear();
+        _utteranceBytes.addAll(_preRollBuffer.drainInOrder());
         _utteranceBytes.addAll(frameBytes);
         _setPhase(LiveTalkPhase.userSpeaking);
       } else if (_turnDetector.inSpeech) {
@@ -247,6 +255,7 @@ class LiveTalkNotifier extends Notifier<LiveTalkState> {
             SileroVadSession.sampleRate * 2 * _maxUtteranceSeconds) {
           final captured = List<int>.from(_utteranceBytes);
           _utteranceBytes.clear();
+          _preRollBuffer.clear();
           _turnDetector.reset();
           _vad?.reset();
           unawaited(_processUtterance(captured, epoch, ++_turnEpoch));
@@ -255,8 +264,11 @@ class LiveTalkNotifier extends Notifier<LiveTalkState> {
         _utteranceBytes.addAll(frameBytes);
         final captured = List<int>.from(_utteranceBytes);
         _utteranceBytes.clear();
+        _preRollBuffer.clear();
         _vad?.reset();
         unawaited(_processUtterance(captured, epoch, ++_turnEpoch));
+      } else if (!assistantActive) {
+        _preRollBuffer.addFrame(frameBytes);
       }
     }
   }
@@ -446,6 +458,9 @@ class LiveTalkNotifier extends Notifier<LiveTalkState> {
           .readSettings();
       if (!isCurrent()) return;
 
+      await _stopPlayback();
+      if (!isCurrent()) return;
+
       if (ttsModelId != null) {
         final player = _player ??= AudioPlayer(
           handleAudioSessionActivation: false,
@@ -521,6 +536,11 @@ class LiveTalkNotifier extends Notifier<LiveTalkState> {
 
       if (pipeline != null) {
         await pipeline.finish();
+        try {
+          await _player?.stop();
+        } on Object {
+          // Best-effort reset so the next turn starts from a clean player state.
+        }
       } else if (deviceTts != null) {
         await deviceTts.finish();
       }
@@ -528,6 +548,8 @@ class LiveTalkNotifier extends Notifier<LiveTalkState> {
       final playbackError = pipeline?.firstError ?? deviceTts?.firstError;
       _turnDetector.reset();
       _vad?.reset();
+      _preRollBuffer.clear();
+      _utteranceBytes.clear();
       _setPhase(LiveTalkPhase.listening);
       if (playbackError != null) {
         state = state.copyWith(errorMessage: '$playbackError');
@@ -623,6 +645,7 @@ class LiveTalkNotifier extends Notifier<LiveTalkState> {
     _vad = null;
     _pcmCarry.clear();
     _utteranceBytes.clear();
+    _preRollBuffer.clear();
     _turnDetector.reset();
     unawaited(WakeWordBridge.setKeepScreenOn(false));
     if (ref.mounted) {

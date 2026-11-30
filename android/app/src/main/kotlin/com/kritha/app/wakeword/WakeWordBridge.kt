@@ -2,6 +2,7 @@ package com.kritha.app.wakeword
 
 import android.Manifest
 import android.app.role.RoleManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -9,10 +10,14 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import android.service.voice.VoiceInteractionService
 import android.util.Log
 import android.view.WindowManager
 import androidx.core.content.ContextCompat
 import com.kritha.app.MainActivity
+import com.kritha.app.accessibility.KrithaAccessibilityService
+import com.kritha.app.notifications.KrithaNotificationListenerService
+import com.kritha.app.voice.KrithaVoiceInteractionService
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -99,6 +104,10 @@ internal class WakeWordBridge(
                     }
                     "isDefaultAssistant" -> result.success(isDefaultAssistant())
                     "openAssistantSettings" -> result.success(openAssistantSettings())
+                    "isAccessibilityEnabled" -> result.success(KrithaAccessibilityService.isEnabled(activity))
+                    "openAccessibilitySettings" -> result.success(openSystemAction(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    "isNotificationListenerEnabled" -> result.success(KrithaNotificationListenerService.isEnabled(activity))
+                    "openNotificationListenerSettings" -> result.success(openSystemAction(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                     else -> result.notImplemented()
                 }
             }
@@ -158,12 +167,24 @@ internal class WakeWordBridge(
 
     private fun isDefaultAssistant(): Boolean {
         return try {
+            val component = ComponentName(activity, KrithaVoiceInteractionService::class.java)
+            val activeService = VoiceInteractionService.isActiveService(activity, component)
+            val secureVis = Settings.Secure.getString(
+                activity.contentResolver,
+                "voice_interaction_service",
+            )
+            val secureMatches = secureVis != null &&
+                secureVis.contains(activity.packageName) &&
+                secureVis.contains(KrithaVoiceInteractionService::class.java.simpleName)
+
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val roleManager = activity.getSystemService(RoleManager::class.java)
-                roleManager?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true
+                val roleHeld = roleManager?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true
+                roleHeld && activeService && secureMatches
             } else {
-                val setting = Settings.Secure.getString(activity.contentResolver, "assistant")
-                setting != null && setting.contains(activity.packageName)
+                val assistantSetting = Settings.Secure.getString(activity.contentResolver, "assistant")
+                val assistantMatches = assistantSetting != null && assistantSetting.contains(activity.packageName)
+                assistantMatches && activeService && secureMatches
             }
         } catch (_: Exception) {
             false
@@ -171,7 +192,11 @@ internal class WakeWordBridge(
     }
 
     private fun openAssistantSettings(): Boolean {
-        val intent = Intent(Settings.ACTION_VOICE_INPUT_SETTINGS).apply {
+        return openSystemAction(Settings.ACTION_VOICE_INPUT_SETTINGS)
+    }
+
+    private fun openSystemAction(action: String): Boolean {
+        val intent = Intent(action).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         return try {

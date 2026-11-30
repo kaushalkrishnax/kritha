@@ -2,6 +2,7 @@
 <voice-interaction-service
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:sessionService="com.kritha.app.voice.KrithaVoiceInteractionSessionService"
+    android:recognitionService="com.kritha.app.voice.KrithaRecognitionService"
     android:supportsAssist="true"
     android:supportsLaunchVoiceAssistFromKeyguard="true"
     android:supportsLocalInteraction="true" />

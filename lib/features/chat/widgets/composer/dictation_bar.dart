@@ -10,7 +10,9 @@ import '../composer/composer_controller.dart';
 import 'recording_waveform.dart';
 
 class DictationBar extends ConsumerWidget {
-  const DictationBar({super.key});
+  const DictationBar({super.key, this.fromOverlay = false});
+
+  final bool fromOverlay;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -27,7 +29,9 @@ class DictationBar extends ConsumerWidget {
         if (transcript.isEmpty || !context.mounted) return;
         ref.read(composerProvider.notifier).setDraftText(transcript);
         if (send) {
-          await ref.read(chatControllerProvider.notifier).send(transcript);
+          await ref
+              .read(chatControllerProvider.notifier)
+              .send(transcript, fromOverlay: fromOverlay);
         }
       } on DictationException catch (error) {
         if (!context.mounted) return;

@@ -55,7 +55,7 @@ List<_PermissionItemSpec> get _permissionSpecs => [
   _PermissionItemSpec(
     id: 'notifications',
     title: 'Notifications',
-    description: 'Needed for background wake-word and download alerts.',
+    description: 'Allows reading notifications and background alerts.',
     icon: HugeIcons.strokeRoundedNotification01,
     color: KrithaColors.warning,
     isRequired: true,
@@ -84,10 +84,18 @@ List<_PermissionItemSpec> get _permissionSpecs => [
   ),
   _PermissionItemSpec(
     id: 'phone',
-    title: 'Phone',
-    description: 'Allows placing calls when you ask Kritha.',
+    title: 'Phone, SMS & Call Logs',
+    description: 'Allows placing calls, sending SMS, and checking call logs.',
     icon: HugeIcons.strokeRoundedCall,
     color: KrithaColors.warning,
+  ),
+  _PermissionItemSpec(
+    id: 'accessibility',
+    title: 'Accessibility',
+    description: 'Enables screen reading and UI automation actions.',
+    icon: HugeIcons.strokeRoundedShieldKey,
+    color: KrithaColors.accentBlue,
+    isSystemSetting: true,
   ),
 ];
 
@@ -151,10 +159,14 @@ class _PermissionsSheetState extends State<PermissionsSheet>
         'default_assistant' => await WakeWordBridge.isDefaultAssistant(),
         'overlay' => await WakeWordBridge.canDrawOverlays(),
         'microphone' => await Permission.microphone.isGranted,
-        'notifications' => await Permission.notification.isGranted,
+        'notifications' =>
+          await Permission.notification.isGranted &&
+              await WakeWordBridge.isNotificationListenerEnabled(),
         'contacts' => await Permission.contacts.isGranted,
         'calendar' => await Permission.calendarFullAccess.isGranted,
-        'phone' => await Permission.phone.isGranted,
+        'phone' =>
+          await Permission.phone.isGranted && await Permission.sms.isGranted,
+        'accessibility' => await WakeWordBridge.isAccessibilityEnabled(),
         _ => false,
       };
     } on MissingPluginException {
@@ -194,6 +206,7 @@ class _PermissionsSheetState extends State<PermissionsSheet>
           break;
         case 'notifications':
           await _requestRuntime(Permission.notification);
+          await WakeWordBridge.openNotificationListenerSettings();
           break;
         case 'contacts':
           await _requestRuntime(Permission.contacts);
@@ -203,6 +216,10 @@ class _PermissionsSheetState extends State<PermissionsSheet>
           break;
         case 'phone':
           await _requestRuntime(Permission.phone);
+          await _requestRuntime(Permission.sms);
+          break;
+        case 'accessibility':
+          await WakeWordBridge.openAccessibilitySettings();
           break;
       }
     } finally {

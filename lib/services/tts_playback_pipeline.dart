@@ -189,6 +189,7 @@ class TtsPlaybackPipeline {
     final current = _player.currentIndex ?? _lastObservedIndex;
     if (_player.processingState == ProcessingState.completed &&
         current >= lastIndex) {
+      unawaited(_cancelSubscriptions());
       _deleteAllFiles();
       if (!_done.isCompleted) _done.complete();
       onCompleted?.call();

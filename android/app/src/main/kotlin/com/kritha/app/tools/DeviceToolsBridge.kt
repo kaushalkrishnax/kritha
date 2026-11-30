@@ -1,10 +1,14 @@
 package com.kritha.app.tools
 
 import android.Manifest
+import android.accessibilityservice.AccessibilityService
 import android.app.Activity
 import android.app.NotificationManager
+import android.app.SearchManager
 import android.app.admin.DevicePolicyManager
 import android.bluetooth.BluetoothManager
+import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -17,11 +21,17 @@ import android.os.Build
 import android.os.Environment
 import android.os.StatFs
 import android.provider.AlarmClock
+import android.provider.CalendarContract
+import android.provider.CallLog
+import android.provider.ContactsContract
 import android.provider.MediaStore
 import android.provider.Settings
+import android.telephony.SmsManager
 import android.view.KeyEvent
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import com.kritha.app.accessibility.KrithaAccessibilityService
+import com.kritha.app.notifications.KrithaNotificationListenerService
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -191,7 +201,9 @@ class DeviceToolsBridge(
                 "set_screen_timeout" -> handleScreenTimeout(call, result)
                 "set_alarm" -> handleSetAlarm(call, result)
                 "show_alarms" -> handleShowAlarms(result)
+                "dismiss_or_delete_alarm" -> handleDismissOrSnoozeAlarm(call, result)
                 "set_timer" -> handleSetTimer(call, result)
+                "manage_timer" -> handleManageTimer(call, result)
                 "control_stopwatch" -> openSettings(
                     AlarmClock.ACTION_SHOW_ALARMS,
                     result,
@@ -201,20 +213,88 @@ class DeviceToolsBridge(
                 "take_photo" -> handleTakePhoto(call, result)
                 "take_screenshot" -> handleTakeScreenshot(result)
                 "lock_screen" -> handleLockScreen(result)
-                "power_menu_action" -> openSettings(
-                    Settings.ACTION_ACCESSIBILITY_SETTINGS,
-                    result,
-                    "power_menu_action",
-                    "Please allow Accessibility permission",
-                )
+                "power_menu_action" -> handlePowerMenuAction(result)
                 "get_battery_status" -> handleBatteryStatus(result)
                 "get_storage_status" -> handleStorageStatus(result)
                 "launch_app" -> handleLaunchApp(call, result)
                 "open_url" -> handleOpenUrl(call, result)
                 "control_media_playback" -> handleMediaPlayback(call, result)
+                "play_music_media" -> handlePlayMusicMedia(call, result)
                 "google_play_store" -> handlePlayStore(call, result)
                 "open_settings_page" -> handleSettingsPage(call, result)
                 "make_phone_call" -> handlePhoneCall(call, result)
+                "get_call_logs" -> handleGetCallLogs(call, result)
+                "send_sms" -> handleSendSms(call, result)
+                "send_whatsapp_message" -> handleSendWhatsAppMessage(call, result)
+                "make_whatsapp_call" -> handleMakeWhatsAppCall(call, result)
+                "read_notifications" -> handleReadNotifications(call, result)
+                "reply_notification" -> handleReplyNotification(call, result)
+                "screen_ui_automation" -> handleScreenUiAutomation(call, result)
+                "calendar_manage_events" -> handleCalendarManageEvents(call, result)
+                "oem_samsung_notes" -> handleOemPackages(
+                    call,
+                    result,
+                    "Samsung Notes",
+                    listOf("com.samsung.android.app.notes"),
+                )
+                "oem_samsung_calendar" -> handleOemCalendar(
+                    call,
+                    result,
+                    "Samsung Calendar",
+                    listOf("com.samsung.android.calendar"),
+                )
+                "oem_samsung_reminder" -> handleOemPackages(
+                    call,
+                    result,
+                    "Samsung Reminder",
+                    listOf("com.samsung.android.app.reminder"),
+                )
+                "oem_samsung_clock" -> handleOemPackages(
+                    call,
+                    result,
+                    "Samsung Clock",
+                    listOf("com.sec.android.app.clockpackage"),
+                )
+                "oem_samsung_gallery" -> handleOemPackages(
+                    call,
+                    result,
+                    "Samsung Gallery",
+                    listOf("com.sec.android.gallery3d"),
+                )
+                "oem_oneplus_notes" -> handleOemPackages(
+                    call,
+                    result,
+                    "OnePlus Notes",
+                    listOf("com.oneplus.note", "com.coloros.note"),
+                )
+                "oem_oppo_notes_calendar" -> handleOemNotesOrCalendar(
+                    call,
+                    result,
+                    "OPPO",
+                    notesPackages = listOf("com.coloros.note", "com.heytap.mindspace"),
+                    calendarPackages = listOf("com.coloros.calendar", "com.android.calendar"),
+                )
+                "oem_xiaomi_notes_calendar" -> handleOemNotesOrCalendar(
+                    call,
+                    result,
+                    "Xiaomi",
+                    notesPackages = listOf("com.miui.notes"),
+                    calendarPackages = listOf("com.xiaomi.calendar", "com.android.calendar"),
+                )
+                "oem_honor_notes_calendar" -> handleOemNotesOrCalendar(
+                    call,
+                    result,
+                    "HONOR",
+                    notesPackages = listOf("com.hihonor.notepad", "com.example.android.notepad"),
+                    calendarPackages = listOf("com.hihonor.calendar", "com.android.calendar"),
+                )
+                "oem_lenovo_tecno_connectors" -> handleOemNotesOrCalendar(
+                    call,
+                    result,
+                    "Lenovo/TECNO",
+                    notesPackages = listOf("com.lenovo.notepad", "com.zui.notes"),
+                    calendarPackages = listOf("com.transsion.calendar", "com.tecno.calendar"),
+                )
                 else -> result.success(
                     mapOf(
                         "status" to "error",
@@ -798,16 +878,698 @@ class DeviceToolsBridge(
             )
             return
         }
-        val intent = Intent(Intent.ACTION_CALL, Uri.parse("tel:${Uri.encode(target)}"))
+        val resolvedNumber = if (target.any { it.isLetter() }) {
+            resolveContactPhone(target, call, result) ?: return
+        } else {
+            target
+        }
+        val intent = Intent(Intent.ACTION_CALL, Uri.parse("tel:${Uri.encode(resolvedNumber)}"))
         activity.startActivity(intent)
         result.success(
             mapOf(
                 "status" to "ok",
                 "action" to "make_phone_call",
                 "target" to target,
+                "phone_number" to resolvedNumber,
                 "tool_response" to "Calling $target",
             ),
         )
+    }
+
+    private fun resolveContactPhone(
+        name: String,
+        call: MethodCall,
+        result: MethodChannel.Result,
+    ): String? {
+        if (!ensureRuntimePermission(Manifest.permission.READ_CONTACTS, "Contacts", call, result)) {
+            return null
+        }
+        val cursor = activity.contentResolver.query(
+            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+            arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
+            "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ?",
+            arrayOf("%$name%"),
+            null,
+        )
+        cursor?.use {
+            if (it.moveToFirst()) {
+                val number = it.getString(0)?.trim()
+                if (!number.isNullOrEmpty()) return number
+            }
+        }
+        result.success(
+            mapOf(
+                "status" to "error",
+                "action" to call.method,
+                "error" to "Contact not found",
+                "tool_response" to "No phone number found for contact \"$name\".",
+            ),
+        )
+        return null
+    }
+
+    private fun handleDismissOrSnoozeAlarm(call: MethodCall, result: MethodChannel.Result) {
+        val action = (call.argument<String>("action") ?: "dismiss").lowercase()
+        val intentAction = if (action == "snooze") {
+            AlarmClock.ACTION_SNOOZE_ALARM
+        } else {
+            AlarmClock.ACTION_DISMISS_ALARM
+        }
+        val intent = Intent(intentAction).apply {
+            val mode = when ((call.argument<String>("search_mode") ?: "next_alarm").lowercase()) {
+                "by_time" -> AlarmClock.ALARM_SEARCH_MODE_TIME
+                "by_label" -> AlarmClock.ALARM_SEARCH_MODE_LABEL
+                "all" -> AlarmClock.ALARM_SEARCH_MODE_ALL
+                else -> AlarmClock.ALARM_SEARCH_MODE_NEXT
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                putExtra(AlarmClock.EXTRA_ALARM_SEARCH_MODE, mode)
+            }
+            call.argument<Number>("hour")?.toInt()?.let { putExtra(AlarmClock.EXTRA_HOUR, it) }
+            call.argument<Number>("minute")?.toInt()?.let { putExtra(AlarmClock.EXTRA_MINUTES, it) }
+            call.argument<String>("label")?.takeIf { it.isNotBlank() }?.let {
+                putExtra(AlarmClock.EXTRA_MESSAGE, it)
+            }
+        }
+        activity.startActivity(intent)
+        result.success(
+            mapOf(
+                "status" to "ok",
+                "action" to "dismiss_or_delete_alarm",
+                "tool_response" to if (action == "snooze") "Snoozed alarm" else "Dismissed alarm",
+            ),
+        )
+    }
+
+    private fun handleManageTimer(call: MethodCall, result: MethodChannel.Result) {
+        val action = (call.argument<String>("action") ?: "show").lowercase()
+        val intentAction = when (action) {
+            "dismiss", "cancel", "stop", "reset" -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    AlarmClock.ACTION_DISMISS_TIMER
+                } else {
+                    AlarmClock.ACTION_SHOW_TIMERS
+                }
+            }
+            else -> AlarmClock.ACTION_SHOW_TIMERS
+        }
+        activity.startActivity(Intent(intentAction))
+        result.success(
+            mapOf(
+                "status" to "ok",
+                "action" to "manage_timer",
+                "tool_response" to "Timer action: $action",
+            ),
+        )
+    }
+
+    private fun handlePowerMenuAction(result: MethodChannel.Result) {
+        val service = KrithaAccessibilityService.instance
+        if (service != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            val ok = service.performGlobal(AccessibilityService.GLOBAL_ACTION_POWER_DIALOG)
+            result.success(
+                mapOf(
+                    "status" to if (ok) "ok" else "error",
+                    "action" to "power_menu_action",
+                    "tool_response" to if (ok) "Opened power menu" else "Could not open power menu",
+                ),
+            )
+            return
+        }
+        openSettings(
+            Settings.ACTION_ACCESSIBILITY_SETTINGS,
+            result,
+            "power_menu_action",
+            "Please allow Accessibility permission",
+        )
+    }
+
+    private fun handlePlayMusicMedia(call: MethodCall, result: MethodChannel.Result) {
+        val query = (call.argument<String>("query")
+            ?: call.argument<String>("song")
+            ?: call.argument<String>("artist")
+            ?: "").trim()
+        val intent = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).apply {
+            putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
+            if (query.isNotEmpty()) {
+                putExtra(SearchManager.QUERY, query)
+            }
+        }
+        activity.startActivity(intent)
+        result.success(
+            mapOf(
+                "status" to "ok",
+                "action" to "play_music_media",
+                "query" to query,
+                "tool_response" to if (query.isNotEmpty()) "Playing \"$query\"" else "Opened media player",
+            ),
+        )
+    }
+
+    private fun handleGetCallLogs(call: MethodCall, result: MethodChannel.Result) {
+        if (!ensureRuntimePermission(Manifest.permission.READ_CALL_LOG, "Call Logs", call, result)) {
+            return
+        }
+        val filter = (call.argument<String>("filter") ?: "all").lowercase()
+        val limit = (call.argument<Number>("limit")?.toInt() ?: 10).coerceIn(1, 50)
+        val selection = when (filter) {
+            "missed" -> "${CallLog.Calls.TYPE} = ${CallLog.Calls.MISSED_TYPE}"
+            "incoming" -> "${CallLog.Calls.TYPE} = ${CallLog.Calls.INCOMING_TYPE}"
+            "outgoing" -> "${CallLog.Calls.TYPE} = ${CallLog.Calls.OUTGOING_TYPE}"
+            else -> null
+        }
+        val entries = mutableListOf<Map<String, Any?>>()
+        val cursor = activity.contentResolver.query(
+            CallLog.Calls.CONTENT_URI,
+            arrayOf(
+                CallLog.Calls.CACHED_NAME,
+                CallLog.Calls.NUMBER,
+                CallLog.Calls.TYPE,
+                CallLog.Calls.DATE,
+                CallLog.Calls.DURATION,
+            ),
+            selection,
+            null,
+            "${CallLog.Calls.DATE} DESC",
+        )
+        cursor?.use {
+            while (it.moveToNext() && entries.size < limit) {
+                val name = it.getString(0) ?: ""
+                val number = it.getString(1) ?: ""
+                val typeInt = it.getInt(2)
+                val type = when (typeInt) {
+                    CallLog.Calls.MISSED_TYPE -> "missed"
+                    CallLog.Calls.INCOMING_TYPE -> "incoming"
+                    CallLog.Calls.OUTGOING_TYPE -> "outgoing"
+                    else -> "other"
+                }
+                entries.add(
+                    mapOf(
+                        "name" to name,
+                        "number" to number,
+                        "type" to type,
+                        "date_ms" to it.getLong(3),
+                        "duration_sec" to it.getLong(4),
+                    ),
+                )
+            }
+        }
+        val summary = if (entries.isEmpty()) {
+            "No $filter calls found."
+        } else {
+            entries.take(5).joinToString("; ") { entry ->
+                val who = (entry["name"] as String).ifBlank { entry["number"] as String }
+                "$who (${entry["type"]})"
+            }
+        }
+        result.success(
+            mapOf(
+                "status" to "ok",
+                "action" to "get_call_logs",
+                "calls" to entries,
+                "tool_response" to summary,
+            ),
+        )
+    }
+
+    private fun handleSendSms(call: MethodCall, result: MethodChannel.Result) {
+        if (!ensureRuntimePermission(Manifest.permission.SEND_SMS, "SMS", call, result)) {
+            return
+        }
+        val body = (call.argument<String>("body") ?: call.argument<String>("message") ?: "").trim()
+        val rawNumber = (call.argument<String>("phone_number") ?: "").trim()
+        val recipientName = (call.argument<String>("recipient_name") ?: "").trim()
+        if (body.isEmpty()) {
+            result.success(
+                mapOf(
+                    "status" to "error",
+                    "action" to "send_sms",
+                    "error" to "Empty SMS body",
+                    "tool_response" to "Cannot send SMS: message body is empty.",
+                ),
+            )
+            return
+        }
+        val number = when {
+            rawNumber.isNotEmpty() -> rawNumber
+            recipientName.isNotEmpty() -> resolveContactPhone(recipientName, call, result) ?: return
+            else -> {
+                result.success(
+                    mapOf(
+                        "status" to "error",
+                        "action" to "send_sms",
+                        "error" to "Missing recipient",
+                        "tool_response" to "Cannot send SMS: no recipient or phone number provided.",
+                    ),
+                )
+                return
+            }
+        }
+        val sentDirect = runCatching {
+            val smsManager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                activity.getSystemService(SmsManager::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                SmsManager.getDefault()
+            }
+            val parts = smsManager.divideMessage(body)
+            smsManager.sendMultipartTextMessage(number, null, parts, null, null)
+            true
+        }.getOrDefault(false)
+        if (!sentDirect) {
+            val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(number)}")).apply {
+                putExtra("sms_body", body)
+            }
+            activity.startActivity(intent)
+        }
+        val label = recipientName.ifBlank { number }
+        result.success(
+            mapOf(
+                "status" to "ok",
+                "action" to "send_sms",
+                "recipient" to label,
+                "tool_response" to if (sentDirect) "Sent SMS to $label" else "Opened SMS composer for $label",
+            ),
+        )
+    }
+
+    private fun handleSendWhatsAppMessage(call: MethodCall, result: MethodChannel.Result) {
+        val message = (call.argument<String>("message") ?: call.argument<String>("body") ?: "").trim()
+        val rawNumber = (call.argument<String>("phone_number") ?: "").trim()
+        val recipientName = (call.argument<String>("recipient_name") ?: "").trim()
+        val pkg = listOf("com.whatsapp", "com.whatsapp.w4b").firstOrNull { isPackageInstalled(it) }
+        if (pkg == null) {
+            result.success(
+                mapOf(
+                    "status" to "unavailable",
+                    "action" to "send_whatsapp_message",
+                    "tool_response" to "WhatsApp is not installed on this device.",
+                ),
+            )
+            return
+        }
+        val number = when {
+            rawNumber.isNotEmpty() -> rawNumber
+            recipientName.isNotEmpty() -> resolveContactPhone(recipientName, call, result) ?: return
+            else -> ""
+        }
+        val digits = number.filter { it.isDigit() }
+        if (digits.isNotEmpty()) {
+            val uri = Uri.parse("https://wa.me/$digits?text=${Uri.encode(message)}")
+            activity.startActivity(Intent(Intent.ACTION_VIEW, uri).apply { setPackage(pkg) })
+        } else {
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                setPackage(pkg)
+                putExtra(Intent.EXTRA_TEXT, message)
+            }
+            activity.startActivity(intent)
+        }
+        val target = recipientName.ifBlank { number.ifBlank { "WhatsApp" } }
+        result.success(
+            mapOf(
+                "status" to "ok",
+                "action" to "send_whatsapp_message",
+                "tool_response" to "Opened WhatsApp message for $target",
+            ),
+        )
+    }
+
+    private fun handleMakeWhatsAppCall(call: MethodCall, result: MethodChannel.Result) {
+        val recipientName = (call.argument<String>("recipient_name") ?: "").trim()
+        val callType = (call.argument<String>("call_type") ?: "audio").lowercase()
+        val pkg = listOf("com.whatsapp", "com.whatsapp.w4b").firstOrNull { isPackageInstalled(it) }
+        if (pkg == null) {
+            result.success(
+                mapOf(
+                    "status" to "unavailable",
+                    "action" to "make_whatsapp_call",
+                    "tool_response" to "WhatsApp is not installed on this device.",
+                ),
+            )
+            return
+        }
+        if (!ensureRuntimePermission(Manifest.permission.READ_CONTACTS, "Contacts", call, result)) {
+            return
+        }
+        val mime = if (callType == "video") {
+            "vnd.android.cursor.item/vnd.com.whatsapp.video.call"
+        } else {
+            "vnd.android.cursor.item/vnd.com.whatsapp.voip.call"
+        }
+        var dataId: Long? = null
+        val cursor = activity.contentResolver.query(
+            ContactsContract.Data.CONTENT_URI,
+            arrayOf(ContactsContract.Data._ID),
+            "${ContactsContract.Data.MIMETYPE} = ? AND ${ContactsContract.Data.DISPLAY_NAME} LIKE ?",
+            arrayOf(mime, "%$recipientName%"),
+            null,
+        )
+        cursor?.use {
+            if (it.moveToFirst()) dataId = it.getLong(0)
+        }
+        if (dataId != null) {
+            val dataUri = ContentUris.withAppendedId(ContactsContract.Data.CONTENT_URI, dataId!!)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(dataUri, mime)
+                setPackage(pkg)
+            }
+            activity.startActivity(intent)
+            result.success(
+                mapOf(
+                    "status" to "ok",
+                    "action" to "make_whatsapp_call",
+                    "tool_response" to "Starting WhatsApp $callType call with $recipientName",
+                ),
+            )
+        } else {
+            val fallback = activity.packageManager.getLaunchIntentForPackage(pkg)
+            if (fallback != null) activity.startActivity(fallback)
+            result.success(
+                mapOf(
+                    "status" to "ok",
+                    "action" to "make_whatsapp_call",
+                    "tool_response" to "Opened WhatsApp (no direct VoIP contact entry found for $recipientName)",
+                ),
+            )
+        }
+    }
+
+    private fun handleReadNotifications(call: MethodCall, result: MethodChannel.Result) {
+        val service = KrithaNotificationListenerService.instance
+        if (service == null) {
+            if (!KrithaNotificationListenerService.isEnabled(activity)) {
+                activity.startActivity(
+                    Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    },
+                )
+                result.success(
+                    mapOf(
+                        "status" to "permission_denied",
+                        "action" to "read_notifications",
+                        "tool_response" to "Please allow Notification Access permission",
+                    ),
+                )
+                return
+            }
+            result.success(
+                mapOf(
+                    "status" to "ok",
+                    "action" to "read_notifications",
+                    "notifications" to emptyList<Map<String, Any?>>(),
+                    "tool_response" to "No active notifications.",
+                ),
+            )
+            return
+        }
+        val appFilter = (call.argument<String>("app_filter") ?: "").trim()
+        val limit = (call.argument<Number>("limit")?.toInt() ?: 10).coerceIn(1, 25)
+        val items = service.readActiveNotifications(limit).filter { item ->
+            appFilter.isEmpty() ||
+                (item["package"] as? String)?.contains(appFilter, ignoreCase = true) == true ||
+                (item["title"] as? String)?.contains(appFilter, ignoreCase = true) == true
+        }
+        val summary = if (items.isEmpty()) {
+            "No matching active notifications."
+        } else {
+            items.take(5).joinToString("; ") { "${it["title"]}: ${it["text"]}" }
+        }
+        result.success(
+            mapOf(
+                "status" to "ok",
+                "action" to "read_notifications",
+                "notifications" to items,
+                "tool_response" to summary,
+            ),
+        )
+    }
+
+    private fun handleReplyNotification(call: MethodCall, result: MethodChannel.Result) {
+        val service = KrithaNotificationListenerService.instance
+        if (service == null) {
+            activity.startActivity(
+                Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                },
+            )
+            result.success(
+                mapOf(
+                    "status" to "permission_denied",
+                    "action" to "reply_notification",
+                    "tool_response" to "Please allow Notification Access permission",
+                ),
+            )
+            return
+        }
+        val key = call.argument<String>("notification_key")
+        val replyText = (call.argument<String>("reply_text") ?: "").trim()
+        val pkgFilter = call.argument<String>("app_filter")
+        val sent = replyText.isNotEmpty() && service.replyToNotification(key, pkgFilter, replyText)
+        result.success(
+            mapOf(
+                "status" to if (sent) "ok" else "error",
+                "action" to "reply_notification",
+                "tool_response" to if (sent) "Replied to notification" else "Could not find a replyable notification.",
+            ),
+        )
+    }
+
+    private fun handleScreenUiAutomation(call: MethodCall, result: MethodChannel.Result) {
+        val service = KrithaAccessibilityService.instance
+        if (service == null) {
+            openSettings(
+                Settings.ACTION_ACCESSIBILITY_SETTINGS,
+                result,
+                "screen_ui_automation",
+                "Please allow Accessibility permission",
+            )
+            return
+        }
+        val targetPackage = (call.argument<String>("target_package") ?: "").trim()
+        if (targetPackage.isNotEmpty()) {
+            activity.packageManager.getLaunchIntentForPackage(targetPackage)?.let {
+                activity.startActivity(it)
+            }
+        }
+        val goal = (call.argument<String>("goal") ?: "").trim()
+        val action = (call.argument<String>("action") ?: "").lowercase()
+        val clickText = (call.argument<String>("text") ?: "").trim()
+        when {
+            action == "click" && clickText.isNotEmpty() -> {
+                val ok = service.clickNodeByText(clickText)
+                result.success(
+                    mapOf(
+                        "status" to if (ok) "ok" else "error",
+                        "action" to "screen_ui_automation",
+                        "tool_response" to if (ok) "Clicked \"$clickText\"" else "Could not find \"$clickText\" on screen.",
+                    ),
+                )
+            }
+            action == "back" -> {
+                val ok = service.performGlobal(AccessibilityService.GLOBAL_ACTION_BACK)
+                result.success(mapOf("status" to if (ok) "ok" else "error", "action" to "screen_ui_automation", "tool_response" to "Navigated back"))
+            }
+            action == "home" -> {
+                val ok = service.performGlobal(AccessibilityService.GLOBAL_ACTION_HOME)
+                result.success(mapOf("status" to if (ok) "ok" else "error", "action" to "screen_ui_automation", "tool_response" to "Went to Home screen"))
+            }
+            else -> {
+                val lines = service.readScreenText()
+                result.success(
+                    mapOf(
+                        "status" to "ok",
+                        "action" to "screen_ui_automation",
+                        "goal" to goal,
+                        "screen_text" to lines,
+                        "tool_response" to if (lines.isEmpty()) "Screen has no readable text nodes." else lines.take(12).joinToString(" | "),
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun handleCalendarManageEvents(call: MethodCall, result: MethodChannel.Result) {
+        val action = (call.argument<String>("action") ?: "list").lowercase()
+        if (action == "create") {
+            if (!ensureRuntimePermission(Manifest.permission.WRITE_CALENDAR, "Calendar", call, result)) {
+                return
+            }
+            val title = (call.argument<String>("title") ?: "New Event").trim()
+            val startMs = parseIsoOrNow(call.argument<String>("start_iso"))
+            val endMs = call.argument<String>("end_iso")?.let { parseIsoOrNow(it) } ?: (startMs + 3600_000L)
+            val calId = firstWritableCalendarId() ?: 1L
+            val values = ContentValues().apply {
+                put(CalendarContract.Events.DTSTART, startMs)
+                put(CalendarContract.Events.DTEND, endMs)
+                put(CalendarContract.Events.TITLE, title)
+                put(CalendarContract.Events.CALENDAR_ID, calId)
+                put(CalendarContract.Events.EVENT_TIMEZONE, java.util.TimeZone.getDefault().id)
+            }
+            val uri = activity.contentResolver.insert(CalendarContract.Events.CONTENT_URI, values)
+            result.success(
+                mapOf(
+                    "status" to if (uri != null) "ok" else "error",
+                    "action" to call.method,
+                    "event_uri" to uri?.toString(),
+                    "tool_response" to if (uri != null) "Created calendar event \"$title\"" else "Could not create calendar event.",
+                ),
+            )
+            return
+        }
+        if (action == "delete") {
+            if (!ensureRuntimePermission(Manifest.permission.WRITE_CALENDAR, "Calendar", call, result)) {
+                return
+            }
+            val eventId = call.argument<String>("event_id")?.toLongOrNull()
+            if (eventId == null) {
+                result.success(mapOf("status" to "error", "action" to call.method, "tool_response" to "Missing event_id to delete."))
+                return
+            }
+            val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId)
+            val deleted = activity.contentResolver.delete(uri, null, null)
+            result.success(
+                mapOf(
+                    "status" to if (deleted > 0) "ok" else "error",
+                    "action" to call.method,
+                    "tool_response" to if (deleted > 0) "Deleted calendar event $eventId" else "Event $eventId not found.",
+                ),
+            )
+            return
+        }
+        if (!ensureRuntimePermission(Manifest.permission.READ_CALENDAR, "Calendar", call, result)) {
+            return
+        }
+        val events = mutableListOf<Map<String, Any?>>()
+        val now = System.currentTimeMillis()
+        val cursor = activity.contentResolver.query(
+            CalendarContract.Events.CONTENT_URI,
+            arrayOf(CalendarContract.Events._ID, CalendarContract.Events.TITLE, CalendarContract.Events.DTSTART),
+            "${CalendarContract.Events.DTSTART} >= ?",
+            arrayOf((now - 86_400_000L).toString()),
+            "${CalendarContract.Events.DTSTART} ASC",
+        )
+        cursor?.use {
+            while (it.moveToNext() && events.size < 15) {
+                events.add(
+                    mapOf(
+                        "id" to it.getLong(0).toString(),
+                        "title" to (it.getString(1) ?: "Untitled"),
+                        "start_ms" to it.getLong(2),
+                    ),
+                )
+            }
+        }
+        val summary = if (events.isEmpty()) {
+            "No upcoming calendar events found."
+        } else {
+            events.take(5).joinToString("; ") { "${it["title"]}" }
+        }
+        result.success(
+            mapOf(
+                "status" to "ok",
+                "action" to call.method,
+                "events" to events,
+                "tool_response" to summary,
+            ),
+        )
+    }
+
+    private fun firstWritableCalendarId(): Long? {
+        val cursor = activity.contentResolver.query(
+            CalendarContract.Calendars.CONTENT_URI,
+            arrayOf(CalendarContract.Calendars._ID),
+            "${CalendarContract.Calendars.VISIBLE} = 1",
+            null,
+            null,
+        )
+        cursor?.use {
+            if (it.moveToFirst()) return it.getLong(0)
+        }
+        return null
+    }
+
+    private fun parseIsoOrNow(iso: String?): Long {
+        if (iso.isNullOrBlank()) return System.currentTimeMillis()
+        return runCatching { java.time.Instant.parse(iso).toEpochMilli() }
+            .recoverCatching {
+                java.time.LocalDateTime.parse(iso)
+                    .atZone(java.time.ZoneId.systemDefault())
+                    .toInstant()
+                    .toEpochMilli()
+            }
+            .getOrElse { System.currentTimeMillis() }
+    }
+
+    private fun isPackageInstalled(pkg: String): Boolean {
+        return runCatching {
+            activity.packageManager.getPackageInfo(pkg, 0)
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun handleOemPackages(
+        call: MethodCall,
+        result: MethodChannel.Result,
+        label: String,
+        packages: List<String>,
+    ) {
+        val installedPkg = packages.firstOrNull { isPackageInstalled(it) }
+        if (installedPkg == null) {
+            result.success(
+                mapOf(
+                    "status" to "unavailable",
+                    "action" to call.method,
+                    "tool_response" to "$label is not installed on this device.",
+                ),
+            )
+            return
+        }
+        val launch = activity.packageManager.getLaunchIntentForPackage(installedPkg)
+        if (launch != null) activity.startActivity(launch)
+        result.success(
+            mapOf(
+                "status" to "ok",
+                "action" to call.method,
+                "package" to installedPkg,
+                "tool_response" to "Opened $label ($installedPkg)",
+            ),
+        )
+    }
+
+    private fun handleOemCalendar(
+        call: MethodCall,
+        result: MethodChannel.Result,
+        label: String,
+        packages: List<String>,
+    ) {
+        val installedPkg = packages.firstOrNull { isPackageInstalled(it) }
+        if (installedPkg == null) {
+            result.success(
+                mapOf(
+                    "status" to "unavailable",
+                    "action" to call.method,
+                    "tool_response" to "$label is not installed on this device.",
+                ),
+            )
+            return
+        }
+        handleCalendarManageEvents(call, result)
+    }
+
+    private fun handleOemNotesOrCalendar(
+        call: MethodCall,
+        result: MethodChannel.Result,
+        oemLabel: String,
+        notesPackages: List<String>,
+        calendarPackages: List<String>,
+    ) {
+        val app = (call.argument<String>("app") ?: "notes").lowercase()
+        if (app.contains("calendar")) {
+            handleOemCalendar(call, result, "$oemLabel Calendar", calendarPackages)
+        } else {
+            handleOemPackages(call, result, "$oemLabel Notes", notesPackages)
+        }
     }
 
     private fun handleSettingsPage(call: MethodCall, result: MethodChannel.Result) {

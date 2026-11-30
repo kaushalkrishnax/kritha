@@ -45,9 +45,14 @@ class MentionTextEditingController extends TextEditingController {
 
 /// Normal text composer; single TextField preserved across layouts.
 class NormalComposer extends ConsumerStatefulWidget {
-  const NormalComposer({super.key, required this.viewport});
+  const NormalComposer({
+    super.key,
+    required this.viewport,
+    this.fromOverlay = false,
+  });
 
   final KrithaViewport viewport;
+  final bool fromOverlay;
 
   @override
   ConsumerState<NormalComposer> createState() => _NormalComposerState();
@@ -253,6 +258,7 @@ class _NormalComposerState extends ConsumerState<NormalComposer> {
           attachments: attachments,
           editingMessageId: editingMessageId,
           generateImage: generateImage,
+          fromOverlay: widget.fromOverlay,
         );
   }
 

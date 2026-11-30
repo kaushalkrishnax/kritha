@@ -183,6 +183,64 @@ class SileroVadSession {
   }
 }
 
+/// Fixed-size circular ring buffer for 16 kHz mono PCM16 pre-roll audio.
+class PcmPreRollRingBuffer {
+  PcmPreRollRingBuffer({this.capacityBytes = defaultCapacityBytes})
+    : assert(capacityBytes > 0),
+      _buffer = Uint8List(capacityBytes);
+
+  /// 800 ms at 16 kHz, 16-bit mono = 25,600 bytes.
+  static const int defaultCapacityBytes = 25600;
+
+  final int capacityBytes;
+  final Uint8List _buffer;
+  int _writeIndex = 0;
+  int _length = 0;
+
+  int get length => _length;
+
+  void addFrame(List<int> bytes) {
+    if (bytes.isEmpty) return;
+    if (bytes.length >= capacityBytes) {
+      final start = bytes.length - capacityBytes;
+      _buffer.setRange(0, capacityBytes, bytes, start);
+      _writeIndex = 0;
+      _length = capacityBytes;
+      return;
+    }
+    final firstPart = math.min(bytes.length, capacityBytes - _writeIndex);
+    _buffer.setRange(_writeIndex, _writeIndex + firstPart, bytes, 0);
+    final remaining = bytes.length - firstPart;
+    if (remaining > 0) {
+      _buffer.setRange(0, remaining, bytes, firstPart);
+    }
+    _writeIndex = (_writeIndex + bytes.length) % capacityBytes;
+    _length = math.min(capacityBytes, _length + bytes.length);
+  }
+
+  /// Returns all buffered bytes in chronological order and clears the buffer.
+  Uint8List drainInOrder() {
+    if (_length == 0) return Uint8List(0);
+    final out = Uint8List(_length);
+    if (_length < capacityBytes) {
+      out.setRange(0, _length, _buffer, 0);
+    } else {
+      final tailLength = capacityBytes - _writeIndex;
+      out.setRange(0, tailLength, _buffer, _writeIndex);
+      if (_writeIndex > 0) {
+        out.setRange(tailLength, capacityBytes, _buffer, 0);
+      }
+    }
+    clear();
+    return out;
+  }
+
+  void clear() {
+    _writeIndex = 0;
+    _length = 0;
+  }
+}
+
 /// Wraps raw mono PCM16 samples into a standard RIFF WAV byte buffer.
 Uint8List pcm16ToWav(List<int> pcmBytes, {int sampleRate = 16000}) {
   final dataLength = pcmBytes.length;

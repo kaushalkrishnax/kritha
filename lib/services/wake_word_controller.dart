@@ -9,10 +9,11 @@ import '../core/router.dart';
 import '../features/chat/chat_controller.dart';
 import '../features/chat/dictation_controller.dart';
 import '../features/chat/live_talk_controller.dart';
+import '../features/chat/speech_playback_controller.dart';
 import 'wake_word_bridge.dart';
 
 enum WakeWordMode {
-  dictate('Dictate & send', 'Transcribes one question using Silero VAD and sends it'),
+  dictate('Dictate & send', 'Transcribes one question using RMS silence detection and sends it'),
   liveTalk('Live Talk', 'Starts continuous hands-free voice conversation');
 
   const WakeWordMode(this.label, this.description);
@@ -72,24 +73,40 @@ class WakeWordCoordinator {
   final Ref _ref;
   StreamSubscription<Map<String, Object?>>? _subscription;
   bool _activating = false;
+  bool _overlayVisible = false;
+  Future<void> Function()? _onOverlayWakeWord;
+
+  void setOverlayHandler({
+    required bool visible,
+    Future<void> Function()? onWakeWordDetected,
+  }) {
+    _overlayVisible = visible;
+    _onOverlayWakeWord = onWakeWordDetected;
+  }
 
   void attach() {
     unawaited(_ensureStartedOnLaunch());
     _subscription = WakeWordBridge.events.listen((event) {
       if (event['type'] == 'detected') {
-        unawaited(activateConfiguredMode());
+        if (_overlayVisible && _onOverlayWakeWord != null) {
+          unawaited(_onOverlayWakeWord!.call());
+        } else {
+          unawaited(activateConfiguredMode(fromOverlay: _overlayVisible));
+        }
       }
     });
 
     _ref.listen(dictationProvider, (prev, next) {
-      if (prev?.isActive == true &&
+      if (!_overlayVisible &&
+          prev?.isActive == true &&
           next.isIdle &&
           !_ref.read(liveTalkProvider).active) {
         unawaited(WakeWordBridge.resumeListening());
       }
     });
     _ref.listen(liveTalkProvider, (prev, next) {
-      if (prev?.active == true &&
+      if (!_overlayVisible &&
+          prev?.active == true &&
           !next.active &&
           _ref.read(dictationProvider).isIdle) {
         unawaited(WakeWordBridge.resumeListening());
@@ -113,15 +130,27 @@ class WakeWordCoordinator {
 
   /// Starts the configured wake-word action. Called for every detection,
   /// including the overlay's own mount so it never waits for a manual tap.
-  Future<void> activateConfiguredMode() async {
+  Future<void> activateConfiguredMode({
+    bool fromOverlay = false,
+    bool forceRestart = false,
+    Future<void> Function(String transcript)? onDictationTranscript,
+  }) async {
     if (_activating) return;
     _activating = true;
     try {
+      if (forceRestart) {
+        await _ref.read(speechPlaybackProvider.notifier).stop();
+        if (_ref.read(dictationProvider).isActive) {
+          await _ref.read(dictationProvider.notifier).discard();
+        }
+      }
       if (_ref.read(dictationProvider).isActive ||
           _ref.read(liveTalkProvider).active) {
         return;
       }
-      await WakeWordBridge.pauseListening();
+      if (!fromOverlay) {
+        await WakeWordBridge.pauseListening();
+      }
       final mode = await _ref
           .read(wakeWordModeProvider.notifier)
           .readSavedMode();
@@ -132,9 +161,14 @@ class WakeWordCoordinator {
         await _ref.read(liveTalkProvider.notifier).start();
       } else {
         await _ref.read(dictationProvider.notifier).startAutoStop(
-          onTranscript: (transcript) async {
-            await _ref.read(chatControllerProvider.notifier).send(transcript);
-          },
+          onTranscript:
+              onDictationTranscript ??
+              (transcript) async {
+                await _ref.read(chatControllerProvider.notifier).send(
+                  transcript,
+                  fromOverlay: fromOverlay,
+                );
+              },
         );
       }
     } finally {

@@ -207,16 +207,11 @@ class WakeWordForegroundService : Service() {
             return
         }
 
-        if (!overlayActive.compareAndSet(false, true)) return
-        listening.set(false)
-        recorder.get()?.let { runCatching { it.stop() } }
-
         val canOverlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
             Settings.canDrawOverlays(this)
         val targetClass = if (canOverlay) {
             KrithaOverlayActivity::class.java
         } else {
-            overlayActive.set(false)
             MainActivity::class.java
         }
         runCatching {
@@ -232,7 +227,6 @@ class WakeWordForegroundService : Service() {
                 },
             )
         }.onFailure {
-            overlayActive.set(false)
             Log.e(TAG, "Could not open Kritha after wake-word detection", it)
         }
     }
