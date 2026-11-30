@@ -526,13 +526,13 @@ class _ToolCardState extends ConsumerState<_ToolCard> {
                   SizedBox(height: KrithaSpacing.s10),
                   KrithaFormField(
                     label:
-                        'Running Status (optional, default: Calling tool: ${tool.id})',
+                        'Running Status (default: Calling tool: ${tool.id})',
                     controller: _runningStatusController,
                   ),
                   SizedBox(height: KrithaSpacing.s10),
                   KrithaFormField(
                     label:
-                        'Completed Status (optional, default: Called tool: ${tool.id})',
+                        'Completed Status (default: Called tool: ${tool.id})',
                     controller: _completedStatusController,
                   ),
                   SizedBox(height: KrithaSpacing.s12),
@@ -734,17 +734,17 @@ class _CreateCustomToolDialogState extends State<_CreateCustomToolDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             KrithaFormField(
-              label: 'Tool ID (e.g. home_lights)',
+              label: 'Tool ID * (e.g. home_lights)',
               controller: _idController,
             ),
             SizedBox(height: KrithaSpacing.s10),
             KrithaFormField(
-              label: 'Display Name',
+              label: 'Display Name *',
               controller: _displayNameController,
             ),
             SizedBox(height: KrithaSpacing.s10),
             KrithaFormField(
-              label: 'Description',
+              label: 'Description *',
               controller: _descriptionController,
               maxLines: 2,
             ),
@@ -761,12 +761,12 @@ class _CreateCustomToolDialogState extends State<_CreateCustomToolDialog> {
             ),
             SizedBox(height: KrithaSpacing.s10),
             KrithaFormField(
-              label: 'Running Status (optional, e.g. Opening URL)',
+              label: 'Running Status (e.g. Opening URL)',
               controller: _runningStatusController,
             ),
             SizedBox(height: KrithaSpacing.s10),
             KrithaFormField(
-              label: 'Completed Status (optional, e.g. Opened URL)',
+              label: 'Completed Status (e.g. Opened URL)',
               controller: _completedStatusController,
             ),
             SizedBox(height: KrithaSpacing.s10),

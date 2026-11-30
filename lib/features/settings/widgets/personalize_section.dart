@@ -158,7 +158,7 @@ class _PersonalDetailsDialogState
   Widget build(BuildContext context) {
     return CreatePopup(
       title: 'Personal Details',
-      subtitle: 'All fields are optional and included with your chat context.',
+      subtitle: 'Included with your chat context.',
       actions: [
         PopupSecondaryButton(
           label: 'Cancel',
@@ -175,7 +175,7 @@ class _PersonalDetailsDialogState
               controller: _nameController,
               textCapitalization: TextCapitalization.words,
               decoration: InputDecoration(
-                labelText: 'Name (optional)',
+                labelText: 'Name',
                 hintText: 'Your name',
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(KrithaRadius.sm),
@@ -187,7 +187,7 @@ class _PersonalDetailsDialogState
               controller: _interestsController,
               textCapitalization: TextCapitalization.sentences,
               decoration: InputDecoration(
-                labelText: 'Interests (optional)',
+                labelText: 'Interests',
                 hintText: 'e.g. Flutter, local AI, photography',
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(KrithaRadius.sm),
@@ -201,7 +201,7 @@ class _PersonalDetailsDialogState
               maxLines: 5,
               textCapitalization: TextCapitalization.sentences,
               decoration: InputDecoration(
-                labelText: 'Extras (optional)',
+                labelText: 'Extras',
                 hintText: 'Role, preferred style, or anything else helpful',
                 alignLabelWithHint: true,
                 border: OutlineInputBorder(

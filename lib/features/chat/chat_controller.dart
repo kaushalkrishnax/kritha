@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/mime_types.dart';
 import '../../core/providers.dart';
@@ -50,6 +51,7 @@ class ChatState {
     this.streamingSegments = const <ChatSegment>[],
     this.autoExpandUpcomingActivities = false,
     this.failure,
+    this.usageByMessageId = const <String, Map<String, String>>{},
   });
 
   /// Active (non-archived) sessions, pinned first and then newest first.
@@ -71,6 +73,9 @@ class ChatState {
 
   /// The last reply failure for this chat, cleared on the next attempt.
   final ChatFailure? failure;
+
+  /// Per-message usage diagnostics keyed by assistant message ID.
+  final Map<String, Map<String, String>> usageByMessageId;
 
   /// A fresh chat that has not been written to SQLite yet.
   bool get isDraft => currentSessionId == null;
@@ -96,6 +101,7 @@ class ChatState {
     List<ChatSegment>? streamingSegments,
     bool? autoExpandUpcomingActivities,
     ChatFailure? failure,
+    Map<String, Map<String, String>>? usageByMessageId,
     bool clearCurrentSession = false,
     bool clearStreaming = false,
     bool clearStreamingText = false,
@@ -120,6 +126,7 @@ class ChatState {
           ? false
           : (autoExpandUpcomingActivities ?? this.autoExpandUpcomingActivities),
       failure: clearFailure ? null : (failure ?? this.failure),
+      usageByMessageId: usageByMessageId ?? this.usageByMessageId,
     );
   }
 }
@@ -161,12 +168,49 @@ class ChatController extends AsyncNotifier<ChatState> {
     final messages = currentId == null
         ? const <ChatMessage>[]
         : await database.messagesForSession(currentId);
+    final usage = await _loadUsageMap();
     return ChatState(
       sessions: sessions,
       archivedSessions: archived,
       currentSessionId: currentId,
       messages: messages,
+      usageByMessageId: usage,
     );
+  }
+
+  static const _usagePrefsKey = 'kritha.usage.v1';
+
+  static Future<Map<String, Map<String, String>>> _loadUsageMap() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_usagePrefsKey);
+      if (raw == null || raw.isEmpty) return const {};
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return const {};
+      return {
+        for (final entry in decoded.entries)
+          if (entry.value is Map)
+            '${entry.key}': {
+              for (final kv in (entry.value as Map).entries)
+                '${kv.key}': '${kv.value}',
+            },
+      };
+    } on Object {
+      return const {};
+    }
+  }
+
+  static Future<void> _saveUsageMap(Map<String, Map<String, String>> map) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final keys = map.keys.toList();
+      final trimmed = keys.length > 200
+          ? {for (final k in keys.sublist(keys.length - 200)) k: map[k]!}
+          : map;
+      await prefs.setString(_usagePrefsKey, jsonEncode(trimmed));
+    } on Object {
+      // Usage diagnostics persistence is best-effort.
+    }
   }
 
   static String? _mostRecentId(List<ChatSession> sessions) {
@@ -229,11 +273,19 @@ class ChatController extends AsyncNotifier<ChatState> {
     }
   }
 
+  static String dailyDeterministicSessionId(DateTime date) {
+    final y = date.year;
+    final m = date.month.toString().padLeft(2, '0');
+    final d = date.day.toString().padLeft(2, '0');
+    return 'overlay_deterministic_$y-$m-$d';
+  }
+
   Future<void> send(
     String rawText, {
     List<ChatAttachment> attachments = const [],
     String? editingMessageId,
     bool generateImage = false,
+    bool fromOverlay = false,
   }) async {
     final text = rawText.trim();
     if (text.isEmpty && attachments.isEmpty) return;
@@ -265,6 +317,7 @@ class ChatController extends AsyncNotifier<ChatState> {
         attachments: attachments,
         editingMessageId: editingMessageId,
         generateImage: generateImage,
+        fromOverlay: fromOverlay,
       ),
     );
   }
@@ -300,6 +353,7 @@ class ChatController extends AsyncNotifier<ChatState> {
     required List<ChatAttachment> attachments,
     String? editingMessageId,
     bool generateImage = false,
+    bool fromOverlay = false,
   }) async {
     final current = state.value;
     if (current == null) return;
@@ -312,12 +366,59 @@ class ChatController extends AsyncNotifier<ChatState> {
       current.messages.isEmpty ? null : current.messages.last.createdAt,
     );
 
-    final existingSessionId = current.currentSessionId;
+    final isOverlayDeterministic =
+        fromOverlay &&
+        attachments.isEmpty &&
+        editingMessageId == null &&
+        ref.read(toolRegistryProvider).matchDeterministic(text) != null;
+
+    var existingSessionId = current.currentSessionId;
+    if (fromOverlay &&
+        !isOverlayDeterministic &&
+        existingSessionId != null &&
+        existingSessionId.startsWith('overlay_deterministic_')) {
+      existingSessionId = null;
+    }
+
     late String sessionId;
     var sessions = current.sessions;
     var messages = current.messages;
+    var createdNewSession = false;
 
-    if (existingSessionId == null) {
+    if (isOverlayDeterministic) {
+      final dailyId = dailyDeterministicSessionId(now);
+      final existingDaily = sessions.where((s) => s.id == dailyId).firstOrNull;
+      if (existingDaily != null) {
+        sessionId = dailyId;
+        messages = await database.messagesForSession(dailyId);
+        if (generation != _generation || !ref.mounted) return;
+      } else {
+        final session = ChatSession(
+          id: dailyId,
+          title: _titleFor(text, attachments),
+          createdAt: now,
+          updatedAt: now,
+        );
+        try {
+          await database.saveSession(session);
+        } on Object {
+          _publishCurrentFailure('The chat could not be created.', generation);
+          return;
+        }
+        if (generation != _generation || !ref.mounted) {
+          await _deleteSessionQuietly(database, session.id);
+          return;
+        }
+        sessionId = session.id;
+        createdNewSession = true;
+        messages = const [];
+        try {
+          sessions = await database.allSessions();
+        } on Object {
+          sessions = [...current.sessions, session];
+        }
+      }
+    } else if (existingSessionId == null) {
       final session = ChatSession(
         id: 'session-${now.microsecondsSinceEpoch}-$_sessionEpoch',
         title: _titleFor(text, attachments),
@@ -335,6 +436,7 @@ class ChatController extends AsyncNotifier<ChatState> {
         return;
       }
       sessionId = session.id;
+      createdNewSession = true;
       messages = const [];
       try {
         sessions = await database.allSessions();
@@ -381,7 +483,7 @@ class ChatController extends AsyncNotifier<ChatState> {
     final history = [...messages, userMessage];
     final latest = state.value;
     if (latest == null) {
-      if (existingSessionId == null) {
+      if (createdNewSession) {
         await _deleteSessionQuietly(database, sessionId);
       }
       return;
@@ -389,7 +491,7 @@ class ChatController extends AsyncNotifier<ChatState> {
 
     state = AsyncData(
       latest.copyWith(
-        sessions: existingSessionId == null ? sessions : latest.sessions,
+        sessions: createdNewSession ? sessions : latest.sessions,
         currentSessionId: sessionId,
         messages: history,
         sending: true,
@@ -622,10 +724,30 @@ class ChatController extends AsyncNotifier<ChatState> {
 
       var sawAgenticEvents = false;
       final fallbackBuffer = StringBuffer();
+      final turnUsage = <String, String>{};
+      final turnStopwatch = Stopwatch()..start();
 
       while (await iterator.moveNext()) {
         if (generation != _generation) return;
         final current = iterator.current;
+        if (current.modelId.isNotEmpty) {
+          turnUsage['modelId'] = current.modelId;
+        }
+        if (current.latency.inMilliseconds > 0) {
+          turnUsage['latencyMs'] = '${current.latency.inMilliseconds}';
+        }
+        for (final key in const [
+          'promptTokens',
+          'completionTokens',
+          'totalTokens',
+          'thoughtsTokenCount',
+          'cachedTokens',
+        ]) {
+          final val = current.metadata[key];
+          if (val != null && val.isNotEmpty) {
+            turnUsage[key] = val;
+          }
+        }
         final rawEvents = current.providerMetadata['agentic_events'];
         if (rawEvents is List && rawEvents.isNotEmpty) {
           sawAgenticEvents = true;
@@ -659,6 +781,19 @@ class ChatController extends AsyncNotifier<ChatState> {
         _publishStreaming(sessionId, text, generation);
       }
       if (generation != _generation) return;
+      turnStopwatch.stop();
+      if (!turnUsage.containsKey('latencyMs')) {
+        turnUsage['latencyMs'] = '${turnStopwatch.elapsedMilliseconds}';
+      }
+      final completionCount = int.tryParse(turnUsage['completionTokens'] ?? '');
+      final latencyMs = int.tryParse(turnUsage['latencyMs'] ?? '');
+      if (completionCount != null &&
+          completionCount > 0 &&
+          latencyMs != null &&
+          latencyMs > 0) {
+        final tps = completionCount / (latencyMs / 1000.0);
+        turnUsage['tokensPerSec'] = tps.toStringAsFixed(1);
+      }
 
       final finalizedSegments = sawAgenticEvents
           ? _finalizeSegments(segments)
@@ -683,6 +818,7 @@ class ChatController extends AsyncNotifier<ChatState> {
         after: prompt.createdAt,
         sequence: _nextSequence(messages),
         segments: finalizedSegments,
+        usage: turnUsage,
       );
     } on IntelligenceException catch (error) {
       if (generation != _generation) return;
@@ -906,6 +1042,7 @@ class ChatController extends AsyncNotifier<ChatState> {
     required int sequence,
     List<ChatAttachment> attachments = const [],
     List<ChatSegment> segments = const [],
+    Map<String, String> usage = const {},
   }) async {
     if (generation != _generation) return;
 
@@ -952,6 +1089,11 @@ class ChatController extends AsyncNotifier<ChatState> {
     final latest = state.value;
     if (latest == null) return;
     final stillOnSession = latest.currentSessionId == sessionId;
+    var nextUsageMap = latest.usageByMessageId;
+    if (usage.isNotEmpty) {
+      nextUsageMap = {...latest.usageByMessageId, reply.id: usage};
+      unawaited(_saveUsageMap(nextUsageMap));
+    }
     state = AsyncData(
       latest.copyWith(
         sessions: sessions ?? latest.sessions,
@@ -961,6 +1103,7 @@ class ChatController extends AsyncNotifier<ChatState> {
         generatingImage: false,
         clearStreaming: true,
         clearFailure: true,
+        usageByMessageId: nextUsageMap,
       ),
     );
   }
@@ -1025,6 +1168,7 @@ class ChatController extends AsyncNotifier<ChatState> {
         id: 'act-$generation-$_activityCounter',
         isExpanded: autoExpand,
         spicyLine: spicyLine,
+        startedAtMs: DateTime.now().millisecondsSinceEpoch,
       );
       list.add(ChatSegment.activity(created));
       return created;
@@ -1063,6 +1207,8 @@ class ChatController extends AsyncNotifier<ChatState> {
       case 'tool_running':
         final callId = event['callId'] as String? ?? '';
         final toolId = event['toolId'] as String? ?? '';
+        final toolDisplayName =
+            ref.read(toolRegistryProvider).find(toolId)?.displayName ?? '';
         final rawArgs = event['arguments'];
         final args = rawArgs is Map
             ? {for (final e in rawArgs.entries) '${e.key}': e.value}
@@ -1084,6 +1230,7 @@ class ChatController extends AsyncNotifier<ChatState> {
             kind: ActivityItemKind.tool,
             callId: callId,
             toolId: toolId,
+            toolDisplayName: toolDisplayName,
             runningStatus: runningStatus,
             completedStatus: completedStatus,
             arguments: args,
@@ -1147,9 +1294,14 @@ class ChatController extends AsyncNotifier<ChatState> {
             list.last.activity != null &&
             !list.last.activity!.isCompleted) {
           final act = list.last.activity!;
+          final nowMs = DateTime.now().millisecondsSinceEpoch;
+          final elapsed = act.startedAtMs != null
+              ? (nowMs - act.startedAtMs!).clamp(0, 86400000)
+              : act.elapsedMs;
           list[list.length - 1] = ChatSegment.activity(
             act.copyWith(
               isCompleted: true,
+              elapsedMs: elapsed,
               items: [
                 for (final item in act.items)
                   item.isCompleted ? item : item.copyWith(isCompleted: true),
@@ -1193,10 +1345,17 @@ class ChatController extends AsyncNotifier<ChatState> {
     for (final seg in _applyExpandOverrides(segments)) {
       if (seg.kind == ChatSegmentKind.activity && seg.activity != null) {
         final act = seg.activity!;
+        final nowMs = DateTime.now().millisecondsSinceEpoch;
+        final elapsed = act.elapsedMs > 0
+            ? act.elapsedMs
+            : (act.startedAtMs != null
+                  ? (nowMs - act.startedAtMs!).clamp(0, 86400000)
+                  : 0);
         result.add(
           ChatSegment.activity(
             act.copyWith(
               isCompleted: true,
+              elapsedMs: elapsed,
               items: [
                 for (final item in act.items)
                   item.isCompleted ? item : item.copyWith(isCompleted: true),

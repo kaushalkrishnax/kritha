@@ -64,6 +64,57 @@ class DictationException implements Exception {
   String toString() => message;
 }
 
+/// Monitors frame RMS energy to trigger auto-send only after speech starts
+/// and then drops to near-zero silence for ~1.1 seconds.
+class RmsSilenceDetector {
+  RmsSilenceDetector({
+    this.speechStartThreshold = 0.018,
+    this.silenceThreshold = 0.012,
+    this.silenceFramesRequired = 35,
+  });
+
+  final double speechStartThreshold;
+  final double silenceThreshold;
+  final int silenceFramesRequired;
+
+  bool _hasSpeechStarted = false;
+  int _silentFrames = 0;
+
+  bool get hasSpeechStarted => _hasSpeechStarted;
+  int get silentFrames => _silentFrames;
+
+  static double computeNormalizedRms(Int16List pcm16) {
+    if (pcm16.isEmpty) return 0.0;
+    var sumSq = 0.0;
+    for (var i = 0; i < pcm16.length; i++) {
+      final sample = pcm16[i] / 32768.0;
+      sumSq += sample * sample;
+    }
+    return math.sqrt(sumSq / pcm16.length).clamp(0.0, 1.0);
+  }
+
+  /// Returns true when speech has started and true silence has persisted.
+  bool accept(double rms) {
+    if (rms >= speechStartThreshold) {
+      _hasSpeechStarted = true;
+      _silentFrames = 0;
+      return false;
+    }
+    if (!_hasSpeechStarted) return false;
+    if (rms < silenceThreshold) {
+      _silentFrames += 1;
+      return _silentFrames >= silenceFramesRequired;
+    }
+    _silentFrames = 0;
+    return false;
+  }
+
+  void reset() {
+    _hasSpeechStarted = false;
+    _silentFrames = 0;
+  }
+}
+
 /// Microphone capture and audio metering for dictation.
 class DictationNotifier extends Notifier<DictationState> {
   static const int maxBars = 42;
@@ -75,7 +126,6 @@ class DictationNotifier extends Notifier<DictationState> {
   String? _path;
   bool _ticking = false;
   StreamSubscription<Uint8List>? _vadSub;
-  SileroVadSession? _vad;
   int _autoEpoch = 0;
   bool _usingDeviceAsr = false;
   String _deviceTranscript = '';
@@ -300,26 +350,9 @@ class DictationNotifier extends Notifier<DictationState> {
     }
 
     _usingDeviceAsr = false;
-    _vad = SileroVadSession.energyFallback();
-    unawaited(
-      SileroVadSession.create().then((silero) {
-        if (epoch != _autoEpoch || !ref.mounted) {
-          silero.dispose();
-          return;
-        }
-        if (silero.usesSilero) {
-          final prev = _vad;
-          _vad = silero;
-          prev?.dispose();
-        } else {
-          silero.dispose();
-        }
-      }),
-    );
-    final turnDetector = TurnDetector(silenceFrameCount: 28);
+    final rmsDetector = RmsSilenceDetector();
     final pcmCarry = <int>[];
     final capturedPcm = <int>[];
-    var heardSpeech = false;
 
     _watch
       ..reset()
@@ -343,25 +376,25 @@ class DictationNotifier extends Notifier<DictationState> {
         while (pcmCarry.length >= frameBytesCount) {
           final frameBytes = pcmCarry.sublist(0, frameBytesCount);
           pcmCarry.removeRange(0, frameBytesCount);
-          final pcm16 = Int16List.view(Uint8List.fromList(frameBytes).buffer);
-          final res = _vad!.processFrame(pcm16);
+          capturedPcm.addAll(frameBytes);
 
-          final levels = [...state.levels, res.level.clamp(0.12, 1.0)];
+          final pcm16 = Int16List.view(Uint8List.fromList(frameBytes).buffer);
+          final rms = RmsSilenceDetector.computeNormalizedRms(pcm16);
+          final visualLevel = math
+              .pow((rms * 14.0).clamp(0.0, 1.0), 0.65)
+              .toDouble()
+              .clamp(0.12, 1.0);
+
+          final levels = [...state.levels, visualLevel];
           while (levels.length > maxBars) {
             levels.removeAt(0);
           }
           state = state.copyWith(elapsed: _watch.elapsed, levels: levels);
 
-          final signal = turnDetector.accept(res.probability);
-          if (signal == TurnSignal.speechStart) {
-            heardSpeech = true;
-            capturedPcm.addAll(frameBytes);
-          } else if (heardSpeech) {
-            capturedPcm.addAll(frameBytes);
-          }
-
-          final timedOut = !heardSpeech && _watch.elapsed.inSeconds >= 8;
-          if (signal == TurnSignal.speechEnd || timedOut) {
+          final silenceEnded = rmsDetector.accept(rms);
+          final timedOut =
+              !rmsDetector.hasSpeechStarted && _watch.elapsed.inSeconds >= 8;
+          if (silenceEnded || timedOut) {
             unawaited(
               _finishAutoStop(
                 epoch: epoch,
@@ -422,13 +455,13 @@ class DictationNotifier extends Notifier<DictationState> {
             mimeType: 'audio/wav',
             modelId: sttModelId,
           )).trim();
+      _reset();
       if (transcript.isNotEmpty) {
         await onTranscript(transcript);
       }
     } on Object catch (error) {
-      onError?.call('Transcription failed: $error');
-    } finally {
       _reset();
+      onError?.call('Transcription failed: $error');
     }
   }
 
@@ -518,21 +551,19 @@ class DictationNotifier extends Notifier<DictationState> {
       final stopped = await ref.read(deviceAsrServiceProvider).stopListening();
       final transcript = (stopped.isNotEmpty ? stopped : _deviceTranscript)
           .trim();
+      _reset();
       if (transcript.isNotEmpty) {
         await onTranscript(transcript);
       }
     } on Object catch (error) {
-      onError?.call('Transcription failed: $error');
-    } finally {
       _reset();
+      onError?.call('Transcription failed: $error');
     }
   }
 
   Future<void> _cleanupAutoVad() async {
     await _vadSub?.cancel();
     _vadSub = null;
-    _vad?.dispose();
-    _vad = null;
   }
 
   Future<void> discard() async {

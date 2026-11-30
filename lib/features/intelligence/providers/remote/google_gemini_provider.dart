@@ -143,11 +143,16 @@ class GoogleGeminiProvider
     final thoughtBuffer = StringBuffer();
     final collectedCalls = <ToolCall>[];
     final trailingSignatures = <Map<String, String>>[];
+    var usageMeta = const <String, String>{};
     try {
       await for (final event in client.models.streamGenerateContent(
         model: model.externalModelId,
         request: _buildGenerateRequest(request),
       )) {
+        final chunkUsage = _usageMetadataFromResponse(event);
+        if (chunkUsage.isNotEmpty) {
+          usageMeta = chunkUsage;
+        }
         final chunkCalls = _callsFromResponse(event);
         if (chunkCalls.isNotEmpty) {
           collectedCalls.addAll(chunkCalls);
@@ -155,7 +160,9 @@ class GoogleGeminiProvider
         trailingSignatures.addAll(_trailingSignaturesFromResponse(event));
         final chunkThought = _thoughtTextFromResponse(event);
         final chunkText = _nonThoughtTextFromResponse(event);
-        if (chunkThought.isEmpty && chunkText.isEmpty) continue;
+        if (chunkThought.isEmpty && chunkText.isEmpty && chunkUsage.isEmpty) {
+          continue;
+        }
         if (chunkThought.isNotEmpty) thoughtBuffer.write(chunkThought);
         if (chunkText.isNotEmpty) buffer.write(chunkText);
         yield AiResponse(
@@ -163,15 +170,19 @@ class GoogleGeminiProvider
           thinking: thoughtBuffer.toString(),
           modelId: model.id,
           latency: stopwatch.elapsed,
+          metadata: usageMeta,
         );
       }
-      if (collectedCalls.isNotEmpty || trailingSignatures.isNotEmpty) {
+      if (collectedCalls.isNotEmpty ||
+          trailingSignatures.isNotEmpty ||
+          usageMeta.isNotEmpty) {
         yield AiResponse(
           text: buffer.toString(),
           thinking: thoughtBuffer.toString(),
           modelId: model.id,
           latency: stopwatch.elapsed,
           toolCalls: collectedCalls,
+          metadata: usageMeta,
           providerMetadata: trailingSignatures.isEmpty
               ? const {}
               : {'gemini_trailing_signatures': trailingSignatures},

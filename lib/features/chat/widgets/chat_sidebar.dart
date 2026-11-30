@@ -7,9 +7,11 @@ import 'package:hugeicons/hugeicons.dart';
 
 import '../../../core/responsive.dart';
 import '../../../core/theme.dart';
+import '../../../services/personalization_settings.dart';
 import '../../../widgets/create_popup.dart';
 import '../../../models/chat_session.dart';
 import '../../../widgets/context_menu.dart';
+import '../../models/models_workspace_scaffold.dart';
 import '../chat_controller.dart';
 
 void _openWorkspace(BuildContext context, String location) {
@@ -172,7 +174,10 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                         label: 'Models',
                         selected: widget.selectedWorkspacePath != null,
                         onTap: widget.selectedWorkspacePath == null
-                            ? () => _openWorkspace(context, '/models/active')
+                            ? () {
+                                final last = ref.read(lastModelsDestinationProvider);
+                                _openWorkspace(context, last.location);
+                              }
                             : null,
                       ),
                       if (widget.onCollapse != null) ...[
@@ -484,7 +489,7 @@ class _HeaderIconButton extends StatelessWidget {
   }
 }
 
-class _AccountControl extends StatelessWidget {
+class _AccountControl extends ConsumerWidget {
   const _AccountControl({
     required this.compact,
     required this.onSettings,
@@ -495,8 +500,23 @@ class _AccountControl extends StatelessWidget {
   final VoidCallback onSettings;
   final GlobalKey? sidebarKey;
 
+  static String _initialsFor(String name) {
+    final parts = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return 'Y';
+    if (parts.length == 1) return parts.first[0].toUpperCase();
+    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final rawName = ref.watch(personalizationProvider).userName.trim();
+    final displayName = rawName.isEmpty ? 'You' : rawName;
+    final initials = _initialsFor(displayName);
+
     if (compact) {
       return Tooltip(
         message: 'Settings',
@@ -505,7 +525,7 @@ class _AccountControl extends StatelessWidget {
           borderRadius: BorderRadius.circular(KrithaRadius.base),
           child: Padding(
             padding: EdgeInsets.symmetric(vertical: KrithaSpacing.s6),
-            child: Center(child: _AccountAvatar(size: 32)),
+            child: Center(child: _AccountAvatar(size: 32, initials: initials)),
           ),
         ),
       );
@@ -517,7 +537,7 @@ class _AccountControl extends StatelessWidget {
       ),
       child: Row(
         children: [
-          _AccountAvatar(size: 32),
+          _AccountAvatar(size: 32, initials: initials),
           SizedBox(width: KrithaSpacing.s10),
           Expanded(
             child: Column(
@@ -525,7 +545,7 @@ class _AccountControl extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'Kaushal Krishna',
+                  displayName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -559,9 +579,10 @@ class _AccountControl extends StatelessWidget {
 }
 
 class _AccountAvatar extends StatelessWidget {
-  const _AccountAvatar({required this.size});
+  const _AccountAvatar({required this.size, required this.initials});
 
   final double size;
+  final String initials;
 
   @override
   Widget build(BuildContext context) {
@@ -575,7 +596,7 @@ class _AccountAvatar extends StatelessWidget {
         border: Border.all(color: KrithaColors.borderSubtle),
       ),
       child: Text(
-        'KK',
+        initials,
         style: TextStyle(
           color: Colors.white,
           fontSize: size * 0.38,

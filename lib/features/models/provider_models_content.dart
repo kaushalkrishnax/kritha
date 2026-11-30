@@ -256,6 +256,7 @@ class _LocalProviderModelGroup extends ConsumerWidget {
           children: [
             WorkspaceSectionTitle('Local Provider'),
             WorkspaceCard(
+              padding: EdgeInsets.symmetric(horizontal: KrithaSpacing.s16),
               child: Column(
                 children: [
                   for (var index = 0; index < filtered.length; index++) ...[
@@ -411,9 +412,12 @@ class _ProviderModelGroupState extends ConsumerState<_ProviderModelGroup> {
                   icon: KrithaIcon(
                     icon: HugeIcons.strokeRoundedPlusSign,
                     size: 14,
-                    color: KrithaColors.accentBlue,
+                    color: KrithaColors.accentText,
                   ),
-                  label: const Text('Add Model'),
+                  label: Text(
+                    'Add Model',
+                    style: TextStyle(color: KrithaColors.accentText),
+                  ),
                 ),
               ],
             ),
@@ -432,6 +436,7 @@ class _ProviderModelGroupState extends ConsumerState<_ProviderModelGroup> {
               )
             else
               WorkspaceCard(
+                padding: EdgeInsets.symmetric(horizontal: KrithaSpacing.s16),
                 child: Column(
                   children: [
                     for (var index = 0; index < filtered.length; index++) ...[
@@ -701,8 +706,8 @@ class _ExpandableModelCardState extends ConsumerState<_ExpandableModelCard> {
                 SizedBox(width: KrithaSpacing.s4),
                 Icon(
                   _expanded
-                      ? Icons.keyboard_arrow_up
-                      : Icons.keyboard_arrow_down,
+                      ? Icons.keyboard_arrow_down
+                      : Icons.keyboard_arrow_right,
                   size: 18,
                   color: KrithaColors.textMuted,
                 ),

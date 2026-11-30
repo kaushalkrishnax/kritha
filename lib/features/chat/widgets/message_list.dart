@@ -369,6 +369,11 @@ class _AssistantMessageState extends ConsumerState<_AssistantMessage> {
               child: ResponseActions(
                 text: message.text,
                 isSpeaking: speaking,
+                usage: ref.watch(
+                  chatControllerProvider.select(
+                    (s) => s.value?.usageByMessageId[message.id],
+                  ),
+                ),
                 onSpeak: () => _speak(context),
               ),
             ),

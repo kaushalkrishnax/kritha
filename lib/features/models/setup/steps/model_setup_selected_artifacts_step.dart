@@ -639,7 +639,7 @@ class _InsertRowButton extends StatelessWidget {
         fixedSize: const Size(_iconActionSize, _iconActionSize),
         minimumSize: const Size(_iconActionSize, _iconActionSize),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        foregroundColor: KrithaColors.accentBlue,
+        foregroundColor: KrithaColors.accentText,
         backgroundColor: KrithaColors.accentBlue.withValues(alpha: 0.12),
       ),
       onPressed: onPressed,

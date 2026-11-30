@@ -371,6 +371,9 @@ class _SearchRow extends StatelessWidget {
                   builder: (buttonContext) => IconButton(
                     key: const ValueKey('catalogue-filter-button'),
                     tooltip: 'Filter models',
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                     onPressed: onFilterPressed,
                     icon: KrithaIcon(
                       icon: HugeIcons.strokeRoundedFilter,
@@ -382,6 +385,9 @@ class _SearchRow extends StatelessWidget {
                 Builder(
                   builder: (buttonContext) => IconButton(
                     tooltip: 'Sort models',
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                     onPressed: () => _showSortMenu(buttonContext),
                     icon: KrithaIcon(
                       icon: HugeIcons.strokeRoundedArrowUpDown,

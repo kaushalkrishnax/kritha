@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hugeicons/hugeicons.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/responsive.dart';
 import '../../core/theme.dart';
@@ -22,7 +23,41 @@ enum ModelsWorkspaceDestination {
 
   final String location;
   final String title;
+
+  static ModelsWorkspaceDestination fromLocation(String? location) {
+    for (final d in values) {
+      if (d.location == location) return d;
+    }
+    return ModelsWorkspaceDestination.active;
+  }
 }
+
+class LastModelsDestinationNotifier extends Notifier<ModelsWorkspaceDestination> {
+  static const _prefsKey = 'kritha.models.last_destination';
+
+  @override
+  ModelsWorkspaceDestination build() {
+    _restore();
+    return ModelsWorkspaceDestination.active;
+  }
+
+  Future<void> _restore() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = ModelsWorkspaceDestination.fromLocation(prefs.getString(_prefsKey));
+    if (ref.mounted) state = saved;
+  }
+
+  Future<void> remember(ModelsWorkspaceDestination destination) async {
+    if (state != destination) state = destination;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefsKey, destination.location);
+  }
+}
+
+final lastModelsDestinationProvider =
+    NotifierProvider<LastModelsDestinationNotifier, ModelsWorkspaceDestination>(
+      LastModelsDestinationNotifier.new,
+    );
 
 class ModelsWorkspaceScaffold extends ConsumerStatefulWidget {
   const ModelsWorkspaceScaffold({

@@ -7,18 +7,20 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../../core/theme.dart';
 
-/// Actions under an assistant response (copy, speak, share).
+/// Actions under an assistant response (copy, speak, share, usage insights).
 class ResponseActions extends StatefulWidget {
   const ResponseActions({
     super.key,
     required this.text,
     required this.onSpeak,
     this.isSpeaking = false,
+    this.usage,
   });
 
   final String text;
   final VoidCallback onSpeak;
   final bool isSpeaking;
+  final Map<String, String>? usage;
 
   @override
   State<ResponseActions> createState() => _ResponseActionsState();
@@ -65,11 +67,127 @@ class _ResponseActionsState extends State<ResponseActions> {
     }
   }
 
-  void _more(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('More response actions are not available in this build.'),
-      ),
+  void _showUsageInsights(BuildContext context) {
+    final usage = widget.usage ?? const <String, String>{};
+    final promptTokens = usage['promptTokens'];
+    final completionTokens = usage['completionTokens'];
+    final totalTokens = usage['totalTokens'];
+    final tokensPerSec = usage['tokensPerSec'];
+    final latencyMs = int.tryParse(usage['latencyMs'] ?? '');
+    final modelId = usage['modelId'];
+    final thoughtsTokens = usage['thoughtsTokenCount'];
+    final hasTokenStats =
+        promptTokens != null ||
+        completionTokens != null ||
+        totalTokens != null;
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        final bottomInset = MediaQuery.viewPaddingOf(sheetContext).bottom;
+        return Container(
+          decoration: BoxDecoration(
+            color: KrithaColors.bgPrimary,
+            borderRadius: BorderRadius.vertical(
+              top: Radius.circular(KrithaRadius.xl),
+            ),
+            border: Border(top: BorderSide(color: KrithaColors.borderSubtle)),
+          ),
+          padding: EdgeInsets.fromLTRB(
+            KrithaSpacing.s16,
+            KrithaSpacing.s12,
+            KrithaSpacing.s16,
+            KrithaSpacing.s16 + bottomInset,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: KrithaColors.borderStrong,
+                    borderRadius: BorderRadius.circular(KrithaRadius.full),
+                  ),
+                ),
+              ),
+              SizedBox(height: KrithaSpacing.s12),
+              Row(
+                children: [
+                  KrithaIcon(
+                    icon: HugeIcons.strokeRoundedInformationCircle,
+                    size: KrithaIcons.md,
+                    color: KrithaColors.accentLightBlue,
+                  ),
+                  SizedBox(width: KrithaSpacing.s8),
+                  Text(
+                    'Usage Insights',
+                    style: TextStyle(
+                      fontSize: KrithaText.sizeMd,
+                      fontWeight: FontWeight.w700,
+                      color: KrithaColors.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+              SizedBox(height: KrithaSpacing.s12),
+              if (!hasTokenStats)
+                Container(
+                  margin: EdgeInsets.only(bottom: KrithaSpacing.s10),
+                  padding: EdgeInsets.all(KrithaSpacing.s10),
+                  decoration: BoxDecoration(
+                    color: KrithaColors.warning.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(KrithaRadius.base),
+                    border: Border.all(
+                      color: KrithaColors.warning.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      KrithaIcon(
+                        icon: HugeIcons.strokeRoundedAlert02,
+                        size: KrithaIcons.sm,
+                        color: KrithaColors.warning,
+                      ),
+                      SizedBox(width: KrithaSpacing.s8),
+                      Expanded(
+                        child: Text(
+                          'Token usage was not served by the provider for this response.',
+                          style: TextStyle(
+                            fontSize: KrithaText.sizeXs,
+                            color: KrithaColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              if (modelId != null && modelId.isNotEmpty)
+                _InsightRow(label: 'Model', value: modelId),
+              if (latencyMs != null)
+                _InsightRow(
+                  label: 'Latency',
+                  value: latencyMs >= 1000
+                      ? '${(latencyMs / 1000).toStringAsFixed(2)} s'
+                      : '$latencyMs ms',
+                ),
+              if (tokensPerSec != null)
+                _InsightRow(label: 'Speed', value: '$tokensPerSec tok/s'),
+              if (promptTokens != null)
+                _InsightRow(label: 'Input tokens', value: promptTokens),
+              if (completionTokens != null)
+                _InsightRow(label: 'Output tokens', value: completionTokens),
+              if (thoughtsTokens != null)
+                _InsightRow(label: 'Thinking tokens', value: thoughtsTokens),
+              if (totalTokens != null)
+                _InsightRow(label: 'Total tokens', value: totalTokens),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -104,9 +222,47 @@ class _ResponseActionsState extends State<ResponseActions> {
           ),
           SizedBox(width: KrithaSpacing.s2),
           _ActionIcon(
-            icon: HugeIcons.strokeRoundedEllipsisVertical,
-            tooltip: 'More actions',
-            onTap: () => _more(context),
+            icon: HugeIcons.strokeRoundedInformationCircle,
+            tooltip: 'Usage insights',
+            onTap: () => _showUsageInsights(context),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _InsightRow extends StatelessWidget {
+  const _InsightRow({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: KrithaSpacing.s4),
+      child: Row(
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: KrithaText.sizeXs,
+              color: KrithaColors.textMuted,
+            ),
+          ),
+          const Spacer(),
+          Flexible(
+            child: Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: KrithaText.sizeXs,
+                fontWeight: FontWeight.w600,
+                color: KrithaColors.textPrimary,
+              ),
+            ),
           ),
         ],
       ),

@@ -114,6 +114,7 @@ class OaiSpecProvider
     final stopwatch = Stopwatch()..start();
     final buffer = StringBuffer();
     final accumulator = OpenAiToolCallAccumulator();
+    var usageMeta = const <String, String>{};
     try {
       await for (final event in streamJsonWithToolFallback(
         client,
@@ -121,6 +122,10 @@ class OaiSpecProvider
         headers: remoteAuthHeaders(credential, stream: true),
         body: _body(request, model, stream: true),
       )) {
+        final chunkUsage = _usageMetadata(event);
+        if (chunkUsage.isNotEmpty) {
+          usageMeta = chunkUsage;
+        }
         final choices = event['choices'];
         if (choices is! List || choices.isEmpty) continue;
         final delta = choices.first['delta'];
@@ -131,21 +136,23 @@ class OaiSpecProvider
         if (hasText) {
           buffer.write(text);
         }
-        if (!hasText && !hadReasoning) continue;
+        if (!hasText && !hadReasoning && chunkUsage.isEmpty) continue;
         yield AiResponse(
           text: buffer.toString(),
           thinking: accumulator.reasoningText,
           modelId: model.id,
           latency: stopwatch.elapsed,
+          metadata: usageMeta,
         );
       }
-      if (accumulator.hasToolCalls) {
+      if (accumulator.hasToolCalls || usageMeta.isNotEmpty) {
         yield AiResponse(
           text: buffer.toString(),
           thinking: accumulator.reasoningText,
           modelId: model.id,
           latency: stopwatch.elapsed,
-          toolCalls: accumulator.build(),
+          toolCalls: accumulator.hasToolCalls ? accumulator.build() : const [],
+          metadata: usageMeta,
           providerMetadata: accumulator.reasoningMetadata,
         );
       }
@@ -322,6 +329,7 @@ class OaiSpecProvider
       if (includeTools)
         ...formatTools(request.tools, choice: request.toolChoice),
       if (stream) 'stream': true,
+      if (stream) 'stream_options': const {'include_usage': true},
     };
   }
 

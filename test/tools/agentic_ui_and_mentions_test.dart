@@ -417,7 +417,7 @@ void main() {
     expect(find.text('Thinking…'), findsNothing);
 
     // Activity starts collapsed by default
-    expect(find.text('Opened the URL'), findsOneWidget);
+    expect(find.text('Worked for 0m 0s'), findsOneWidget);
     expect(find.text('Opening the URL'), findsNothing);
 
     // Tap activity header to expand
@@ -743,7 +743,7 @@ void main() {
       await tester.pump();
 
       expect(find.byKey(const ValueKey('activity-toggle-act-fail-1')), findsOneWidget);
-      expect(find.text('Searched tools'), findsOneWidget);
+      expect(find.textContaining('Used Search Tools', findRichText: true), findsOneWidget);
       expect(find.byKey(const ValueKey('reply-failure')), findsOneWidget);
     },
   );

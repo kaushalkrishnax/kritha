@@ -181,31 +181,18 @@ class ActivityCard extends StatelessWidget {
                       const AnimatedEllipsisBubbles()
                     else
                       KrithaIcon(
-                        icon: HugeIcons.strokeRoundedCheckmarkCircle02,
+                        icon: _completedIcon(activity),
                         size: KrithaIcons.sm,
-                        color: KrithaColors.success,
+                        color: KrithaColors.iconMuted,
                       ),
                     SizedBox(width: KrithaSpacing.s10),
-                    Expanded(
-                      child: Text(
-                        activity.headerTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: KrithaText.sizeSm,
-                          fontWeight: FontWeight.w600,
-                          color: active
-                              ? KrithaColors.accentLightBlue
-                              : KrithaColors.textSecondary,
-                        ),
-                      ),
-                    ),
+                    Expanded(child: _buildHeaderTitle(activity, active)),
                     SizedBox(width: KrithaSpacing.s8),
                     AnimatedRotation(
-                      turns: isExpanded ? 0.5 : 0.0,
+                      turns: isExpanded ? 0.25 : 0.0,
                       duration: KrithaMotion.fast,
                       child: Icon(
-                        Icons.keyboard_arrow_down_rounded,
+                        Icons.keyboard_arrow_right_rounded,
                         size: 20,
                         color: KrithaColors.iconMuted,
                       ),
@@ -232,6 +219,63 @@ class ActivityCard extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+
+  static dynamic _completedIcon(ChatActivity activity) {
+    final hasThinking = activity.hasThinking;
+    final hasTools = activity.hasTools;
+    if (hasThinking && hasTools) return HugeIcons.strokeRoundedWorkflow;
+    if (hasTools) return HugeIcons.strokeRoundedToolCase;
+    return HugeIcons.strokeRoundedAiBrain02;
+  }
+
+  static Widget _buildHeaderTitle(ChatActivity activity, bool active) {
+    final baseStyle = TextStyle(
+      fontSize: KrithaText.sizeSm,
+      fontWeight: FontWeight.w500,
+      color: active ? KrithaColors.accentLightBlue : KrithaColors.textSecondary,
+    );
+    if (!active && !activity.hasThinking) {
+      final tools = activity.toolItems;
+      if (tools.length == 1) {
+        return Text.rich(
+          TextSpan(
+            style: baseStyle,
+            children: [
+              const TextSpan(text: 'Used '),
+              TextSpan(
+                text: tools.single.resolvedDisplayName,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ],
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        );
+      }
+      if (tools.length > 1) {
+        return Text.rich(
+          TextSpan(
+            style: baseStyle,
+            children: [
+              const TextSpan(text: 'Used '),
+              TextSpan(
+                text: '${tools.length} tools',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ],
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        );
+      }
+    }
+    return Text(
+      activity.headerTitle,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: baseStyle.copyWith(fontWeight: FontWeight.w600),
     );
   }
 }
@@ -276,8 +320,8 @@ class _ThinkingBlock extends StatelessWidget {
           SizedBox(height: KrithaSpacing.s4),
           DefaultTextStyle.merge(
             style: TextStyle(
-              color: KrithaColors.textSecondary,
-              fontSize: KrithaText.sizeSm,
+              color: KrithaColors.textMuted,
+              fontSize: KrithaText.sizeXs,
             ),
             child: MarkdownView(data: text),
           ),
@@ -339,7 +383,13 @@ class _ToolExecutionBlockState extends State<_ToolExecutionBlock> {
                 KrithaSpacing.s12,
                 KrithaSpacing.s10,
               ),
-              child: MarkdownView(data: _formatInputMarkdown(item.arguments)),
+              child: DefaultTextStyle.merge(
+                style: TextStyle(
+                  fontSize: KrithaText.sizeXs,
+                  color: KrithaColors.textMuted,
+                ),
+                child: MarkdownView(data: _formatInputMarkdown(item.arguments)),
+              ),
             ),
           if (item.isCompleted) ...[
             Divider(height: 1, color: KrithaColors.borderFaint),
@@ -363,7 +413,13 @@ class _ToolExecutionBlockState extends State<_ToolExecutionBlock> {
                   KrithaSpacing.s12,
                   KrithaSpacing.s10,
                 ),
-                child: MarkdownView(data: _formatOutputMarkdown(item.output)),
+                child: DefaultTextStyle.merge(
+                  style: TextStyle(
+                    fontSize: KrithaText.sizeXs,
+                    color: KrithaColors.textMuted,
+                  ),
+                  child: MarkdownView(data: _formatOutputMarkdown(item.output)),
+                ),
               ),
           ],
         ],
@@ -448,10 +504,10 @@ class _CollapsibleSectionHeader extends StatelessWidget {
                 ),
               ),
               AnimatedRotation(
-                turns: expanded ? 0.5 : 0.0,
+                turns: expanded ? 0.25 : 0.0,
                 duration: KrithaMotion.fast,
                 child: Icon(
-                  Icons.keyboard_arrow_down_rounded,
+                  Icons.keyboard_arrow_right_rounded,
                   size: 18,
                   color: KrithaColors.iconMuted,
                 ),

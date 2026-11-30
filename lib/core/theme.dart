@@ -68,6 +68,7 @@ abstract final class KrithaColors {
   static const _darkAccentLightBlue = Color(0xFF60A5FA);
   static Color get accentLightBlue =>
       _lightMode ? Color(0xFF60A5FA) : _darkAccentLightBlue;
+  static Color get accentText => _lightMode ? accentBlue : accentLightBlue;
   static Color get mentionText => _lightMode ? accentBlue : accentLightBlue;
   static Color get bubbleMentionText =>
       _lightMode ? Color(0xFF1D4ED8) : accentSky;
@@ -465,6 +466,9 @@ ThemeData buildKrithaTheme() {
       thickness: WidgetStateProperty.all(3),
       radius: Radius.circular(KrithaRadius.full),
       thumbColor: WidgetStateProperty.all(KrithaColors.bgQuaternary),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(foregroundColor: KrithaColors.accentText),
     ),
     textTheme: baseTextTheme.copyWith(
       bodyMedium: baseTextTheme.bodyMedium!.copyWith(

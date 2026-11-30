@@ -1,3 +1,17 @@
+String formatActivityToolName(String id) {
+  final words = id.split('_').where((w) => w.isNotEmpty);
+  return words
+      .map((w) => '${w[0].toUpperCase()}${w.substring(1)}')
+      .join(' ');
+}
+
+String formatActivityDuration(int ms) {
+  final totalSeconds = (ms / 1000).round().clamp(0, 86400);
+  final m = totalSeconds ~/ 60;
+  final s = totalSeconds % 60;
+  return '${m}m ${s}s';
+}
+
 enum ActivityItemKind { thinking, tool }
 
 /// Single chronological step inside a multi-turn [ChatActivity].
@@ -7,6 +21,7 @@ class ActivityItem {
     required this.kind,
     this.thinkingText = '',
     this.toolId = '',
+    this.toolDisplayName = '',
     this.callId,
     this.runningStatus = '',
     this.completedStatus = '',
@@ -20,6 +35,7 @@ class ActivityItem {
   final ActivityItemKind kind;
   final String thinkingText;
   final String toolId;
+  final String toolDisplayName;
   final String? callId;
   final String runningStatus;
   final String completedStatus;
@@ -28,11 +44,16 @@ class ActivityItem {
   final bool isError;
   final bool isCompleted;
 
+  String get resolvedDisplayName => toolDisplayName.trim().isNotEmpty
+      ? toolDisplayName.trim()
+      : formatActivityToolName(toolId);
+
   ActivityItem copyWith({
     String? id,
     ActivityItemKind? kind,
     String? thinkingText,
     String? toolId,
+    String? toolDisplayName,
     String? callId,
     String? runningStatus,
     String? completedStatus,
@@ -46,6 +67,7 @@ class ActivityItem {
       kind: kind ?? this.kind,
       thinkingText: thinkingText ?? this.thinkingText,
       toolId: toolId ?? this.toolId,
+      toolDisplayName: toolDisplayName ?? this.toolDisplayName,
       callId: callId ?? this.callId,
       runningStatus: runningStatus ?? this.runningStatus,
       completedStatus: completedStatus ?? this.completedStatus,
@@ -61,6 +83,7 @@ class ActivityItem {
     'kind': kind.name,
     if (thinkingText.isNotEmpty) 'thinkingText': thinkingText,
     if (toolId.isNotEmpty) 'toolId': toolId,
+    if (toolDisplayName.isNotEmpty) 'toolDisplayName': toolDisplayName,
     if (callId != null) 'callId': callId,
     if (runningStatus.isNotEmpty) 'runningStatus': runningStatus,
     if (completedStatus.isNotEmpty) 'completedStatus': completedStatus,
@@ -81,6 +104,7 @@ class ActivityItem {
       ),
       thinkingText: json['thinkingText'] as String? ?? '',
       toolId: json['toolId'] as String? ?? '',
+      toolDisplayName: json['toolDisplayName'] as String? ?? '',
       callId: json['callId'] as String?,
       runningStatus: json['runningStatus'] as String? ?? '',
       completedStatus: json['completedStatus'] as String? ?? '',
@@ -104,6 +128,8 @@ class ChatActivity {
     this.isCompleted = false,
     this.isExpanded = false,
     this.spicyLine,
+    this.elapsedMs = 0,
+    this.startedAtMs,
   });
 
   final String id;
@@ -111,6 +137,16 @@ class ChatActivity {
   final bool isCompleted;
   final bool isExpanded;
   final String? spicyLine;
+  final int elapsedMs;
+  final int? startedAtMs;
+
+  bool get hasThinking =>
+      items.any((item) => item.kind == ActivityItemKind.thinking);
+
+  bool get hasTools => items.any((item) => item.kind == ActivityItemKind.tool);
+
+  List<ActivityItem> get toolItems =>
+      items.where((item) => item.kind == ActivityItemKind.tool).toList();
 
   ActivityItem? get activeItem {
     for (var i = items.length - 1; i >= 0; i--) {
@@ -134,17 +170,17 @@ class ChatActivity {
       }
       return spicyLine ?? 'Working';
     }
-    final toolItems = items
-        .where((item) => item.kind == ActivityItemKind.tool)
-        .toList();
-    if (toolItems.isEmpty) return 'Thought';
-    if (toolItems.length == 1) {
-      final only = toolItems.single;
-      return only.completedStatus.isNotEmpty
-          ? only.completedStatus
-          : 'Called tool: ${only.toolId}';
+    final tools = toolItems;
+    if (hasThinking && tools.isNotEmpty) {
+      return 'Worked for ${formatActivityDuration(elapsedMs)}';
     }
-    return 'Used ${toolItems.length} tools';
+    if (tools.length == 1) {
+      return 'Used ${tools.single.resolvedDisplayName}';
+    }
+    if (tools.length > 1) {
+      return 'Used ${tools.length} tools';
+    }
+    return 'Thought for ${formatActivityDuration(elapsedMs)}';
   }
 
   ChatActivity copyWith({
@@ -153,6 +189,8 @@ class ChatActivity {
     bool? isCompleted,
     bool? isExpanded,
     String? spicyLine,
+    int? elapsedMs,
+    int? startedAtMs,
   }) {
     return ChatActivity(
       id: id ?? this.id,
@@ -160,6 +198,8 @@ class ChatActivity {
       isCompleted: isCompleted ?? this.isCompleted,
       isExpanded: isExpanded ?? this.isExpanded,
       spicyLine: spicyLine ?? this.spicyLine,
+      elapsedMs: elapsedMs ?? this.elapsedMs,
+      startedAtMs: startedAtMs ?? this.startedAtMs,
     );
   }
 
@@ -168,6 +208,7 @@ class ChatActivity {
     'items': [for (final item in items) item.toJson()],
     'isCompleted': isCompleted,
     if (spicyLine != null) 'spicyLine': spicyLine,
+    if (elapsedMs > 0) 'elapsedMs': elapsedMs,
   };
 
   factory ChatActivity.fromJson(Map<String, dynamic> json) {
@@ -186,6 +227,7 @@ class ChatActivity {
       isCompleted: json['isCompleted'] as bool? ?? true,
       isExpanded: false,
       spicyLine: json['spicyLine'] as String?,
+      elapsedMs: (json['elapsedMs'] as num?)?.toInt() ?? 0,
     );
   }
 }
