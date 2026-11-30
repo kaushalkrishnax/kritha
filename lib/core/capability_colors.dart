@@ -2,11 +2,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../features/intelligence/models/task_registry.dart';
 import '../features/models/catalogue/catalogue_model.dart';
+import 'theme.dart';
 
 // Constant capability color palette used consistently across Provider Models,
 // TaskTagEditor, Explore Models, and Active Models.
 abstract final class KrithaCapabilityColors {
-  static const Color textGeneration = Color(0xFF2563EB);
+  static Color get textGeneration => KrithaColors.accentText;
   static const Color imageUnderstanding = Color(0xFF8B5CF6);
   static const Color videoUnderstanding = Color(0xFF6366F1);
   static const Color audioUnderstanding = Color(0xFF14B8A6);

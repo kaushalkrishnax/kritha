@@ -80,15 +80,35 @@ internal class WakeWordBridge(
                         result.success(true)
                     }
                     "openMainApp" -> {
+                        val sessionId = call.argument<String>("sessionId")
                         val intent = Intent(activity, MainActivity::class.java).apply {
                             addFlags(
                                 Intent.FLAG_ACTIVITY_NEW_TASK or
                                     Intent.FLAG_ACTIVITY_CLEAR_TOP or
                                     Intent.FLAG_ACTIVITY_SINGLE_TOP,
                             )
+                            putExtra(MainActivity.EXTRA_NAVIGATE_ROUTE, "/chat")
+                            if (!sessionId.isNullOrBlank()) {
+                                putExtra(MainActivity.EXTRA_NAVIGATE_SESSION_ID, sessionId)
+                            }
                         }
                         activity.startActivity(intent)
                         KrithaOverlayActivity.stopIfActive()
+                        result.success(true)
+                    }
+                    "startLiveTalkNotification" -> {
+                        val sessionId = call.argument<String>("sessionId")
+                        WakeWordForegroundService.startLiveTalk(activity, sessionId)
+                        result.success(true)
+                    }
+                    "updateLiveTalkNotification" -> {
+                        val muted = call.argument<Boolean>("muted") ?: false
+                        val sessionId = call.argument<String>("sessionId")
+                        WakeWordForegroundService.updateLiveTalk(activity, muted, sessionId)
+                        result.success(true)
+                    }
+                    "stopLiveTalkNotification" -> {
+                        WakeWordForegroundService.stopLiveTalk(activity)
                         result.success(true)
                     }
                     "setKeepScreenOn" -> {

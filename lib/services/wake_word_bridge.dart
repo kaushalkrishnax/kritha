@@ -72,11 +72,45 @@ abstract final class WakeWordBridge {
     }
   }
 
-  static Future<void> openMainApp() async {
+  static Future<void> openMainApp({String? sessionId}) async {
     try {
-      await _method.invokeMethod<void>('openMainApp');
+      await _method.invokeMethod<void>('openMainApp', {
+        if (sessionId != null && sessionId.isNotEmpty) 'sessionId': sessionId,
+      });
     } on MissingPluginException {
       // Main app launch is Android-only.
+    }
+  }
+
+  static Future<void> startLiveTalkNotification({String? sessionId}) async {
+    try {
+      await _method.invokeMethod<void>('startLiveTalkNotification', {
+        if (sessionId != null && sessionId.isNotEmpty) 'sessionId': sessionId,
+      });
+    } on MissingPluginException {
+      // Foreground notification is Android-only.
+    }
+  }
+
+  static Future<void> updateLiveTalkNotification({
+    required bool muted,
+    String? sessionId,
+  }) async {
+    try {
+      await _method.invokeMethod<void>('updateLiveTalkNotification', {
+        'muted': muted,
+        if (sessionId != null && sessionId.isNotEmpty) 'sessionId': sessionId,
+      });
+    } on MissingPluginException {
+      // Foreground notification is Android-only.
+    }
+  }
+
+  static Future<void> stopLiveTalkNotification() async {
+    try {
+      await _method.invokeMethod<void>('stopLiveTalkNotification');
+    } on MissingPluginException {
+      // Foreground notification is Android-only.
     }
   }
 

@@ -23,6 +23,8 @@ object DownloadNotifications {
         val id = args["id"] as? String ?: return
         val modelName = args["modelName"] as? String ?: "Model download"
         val fileName = args["fileName"] as? String ?: ""
+        val modelId = args["modelId"] as? String
+        val route = args["route"] as? String
         val received = (args["receivedBytes"] as? Number)?.toLong() ?: 0L
         val total = (args["totalBytes"] as? Number)?.toLong() ?: 0L
         val paused = args["paused"] as? Boolean ?: false
@@ -49,7 +51,7 @@ object DownloadNotifications {
             .setSilent(true)
             .setOngoing(!paused && percent < 100)
             .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setContentIntent(openApp(context, notificationId))
+            .setContentIntent(openApp(context, notificationId, route, modelId))
 
         if (percent >= 0) {
             builder.setProgress(100, percent, false)
@@ -130,9 +132,21 @@ object DownloadNotifications {
         manager.createNotificationChannel(channel)
     }
 
-    private fun openApp(context: Context, requestCode: Int): PendingIntent {
+    private fun openApp(
+        context: Context,
+        requestCode: Int,
+        route: String?,
+        modelId: String?,
+    ): PendingIntent {
+        val targetRoute = route?.takeIf { it.isNotBlank() }
+            ?: if (!modelId.isNullOrBlank()) "/models/details" else "/models/providers"
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(MainActivity.EXTRA_NAVIGATE_ROUTE, targetRoute)
+            if (!modelId.isNullOrBlank()) {
+                putExtra(MainActivity.EXTRA_NAVIGATE_MODEL_ID, modelId)
+                putExtra(MainActivity.EXTRA_NAVIGATE_OPEN_ARTIFACTS, true)
+            }
         }
         return PendingIntent.getActivity(
             context,

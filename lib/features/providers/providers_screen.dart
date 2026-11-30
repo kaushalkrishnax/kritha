@@ -10,6 +10,7 @@ import '../../widgets/kritha_form_field.dart';
 import '../../widgets/skeleton.dart';
 import '../intelligence/providers/providers.dart';
 import '../models/widgets/workspace_header.dart';
+import 'provider_stores.dart';
 import 'providers_controller.dart';
 
 class ProvidersScreen extends ConsumerWidget {
@@ -420,9 +421,7 @@ class _ProviderCard extends ConsumerWidget {
               WorkspaceOutlinedAction(
                 label: 'Usage',
                 icon: HugeIcons.strokeRoundedAnalytics01,
-                onPressed: configuration.hasCredential
-                    ? () => _openUsage(context)
-                    : null,
+                onPressed: () => _openUsage(context),
               ),
               const Spacer(),
               WorkspaceOutlinedAction(
@@ -463,6 +462,7 @@ class _ProviderUsagePopup extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final store = ref.watch(providerUsageStoreProvider);
     return CreatePopup(
       title: '$providerName usage',
       subtitle: 'Tracked locally on this device',
@@ -481,21 +481,86 @@ class _ProviderUsagePopup extends ConsumerWidget {
         ),
         child: SizedBox(
           width: 320,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Usage tracking is not yet implemented for providers.',
-                style: TextStyle(
-                  fontSize: KrithaText.sizeXs,
-                  color: KrithaColors.textMuted,
-                  height: 1.4,
-                ),
-              ),
-            ],
+          child: FutureBuilder<Map<String, ProviderUsage>>(
+            future: store.read(),
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return Padding(
+                  padding: EdgeInsets.symmetric(vertical: KrithaSpacing.s12),
+                  child: Center(
+                    child: SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  ),
+                );
+              }
+              final stats = snapshot.data?[providerId];
+              if (stats == null || stats.requests == 0) {
+                return Text(
+                  'No requests recorded for $providerName yet.',
+                  style: TextStyle(
+                    fontSize: KrithaText.sizeXs,
+                    color: KrithaColors.textMuted,
+                    height: 1.4,
+                  ),
+                );
+              }
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _UsageMetricRow(label: 'Requests', value: '${stats.requests}'),
+                  _UsageMetricRow(
+                    label: 'Successful',
+                    value: '${stats.successes}',
+                  ),
+                  _UsageMetricRow(label: 'Failed', value: '${stats.failures}'),
+                  _UsageMetricRow(
+                    label: 'Success rate',
+                    value:
+                        '${(stats.successes * 100 / stats.requests).toStringAsFixed(0)}%',
+                  ),
+                ],
+              );
+            },
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _UsageMetricRow extends StatelessWidget {
+  const _UsageMetricRow({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: KrithaSpacing.s4),
+      child: Row(
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: KrithaText.sizeXs,
+              color: KrithaColors.textMuted,
+            ),
+          ),
+          const Spacer(),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: KrithaText.sizeXs,
+              fontWeight: FontWeight.w600,
+              color: KrithaColors.textPrimary,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -616,22 +681,20 @@ class _ProviderConfigDialogState extends ConsumerState<_ProviderConfigDialog> {
           children: [
             if (isCustom) ...[
               KrithaFormField(
-                label: 'API URL',
+                label: 'API URL *',
                 controller: _baseUrl,
                 keyboardType: TextInputType.url,
               ),
               SizedBox(height: KrithaSpacing.s12),
             ],
             KrithaFormField(
-              label: widget.configuration.hasCredential
-                  ? 'API key (leave blank to keep saved)'
-                  : 'API key',
+              label: 'API key',
               controller: _apiKey,
               obscureText: true,
             ),
             SizedBox(height: KrithaSpacing.s12),
             KrithaFormField(
-              label: 'Alias',
+              label: isCustom ? 'Alias *' : 'Alias',
               controller: _alias,
               errorText: _aliasError,
             ),
@@ -771,19 +834,19 @@ class _CustomProviderDialogState extends ConsumerState<_CustomProviderDialog> {
           mainAxisSize: MainAxisSize.min,
           children: [
             KrithaFormField(
-              label: 'API URL',
+              label: 'API URL *',
               controller: _baseUrl,
               keyboardType: TextInputType.url,
             ),
             SizedBox(height: KrithaSpacing.s12),
             KrithaFormField(
-              label: 'API key (optional)',
+              label: 'API key',
               controller: _apiKey,
               obscureText: true,
             ),
             SizedBox(height: KrithaSpacing.s12),
             KrithaFormField(
-              label: 'Alias',
+              label: 'Alias *',
               controller: _alias,
               errorText: _aliasError,
             ),

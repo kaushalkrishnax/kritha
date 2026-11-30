@@ -47,6 +47,8 @@ class NotifyingArtifactDownloader implements ModelArtifactDownloader {
         id: id,
         modelName: repositoryId,
         fileName: path,
+        modelId: repositoryId,
+        route: '/models/details',
       ),
     );
     final notifying = download;

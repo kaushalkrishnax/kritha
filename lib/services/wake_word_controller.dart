@@ -13,7 +13,7 @@ import '../features/chat/speech_playback_controller.dart';
 import 'wake_word_bridge.dart';
 
 enum WakeWordMode {
-  dictate('Dictate & send', 'Transcribes one question using RMS silence detection and sends it'),
+  dictate('Dictate & send', 'Transcribes one question using Silero VAD and sends it'),
   liveTalk('Live Talk', 'Starts continuous hands-free voice conversation');
 
   const WakeWordMode(this.label, this.description);
@@ -87,11 +87,34 @@ class WakeWordCoordinator {
   void attach() {
     unawaited(_ensureStartedOnLaunch());
     _subscription = WakeWordBridge.events.listen((event) {
-      if (event['type'] == 'detected') {
+      final type = event['type'];
+      if (type == 'detected') {
         if (_overlayVisible && _onOverlayWakeWord != null) {
           unawaited(_onOverlayWakeWord!.call());
         } else {
           unawaited(activateConfiguredMode(fromOverlay: _overlayVisible));
+        }
+      } else if (type == 'navigate' && !_overlayVisible) {
+        final route = event['route'] as String?;
+        final sessionId = event['sessionId'] as String?;
+        final modelId = event['modelId'] as String?;
+        if (route == '/chat') {
+          if (sessionId != null && sessionId.isNotEmpty) {
+            unawaited(
+              _ref.read(chatControllerProvider.notifier).selectSession(sessionId),
+            );
+          }
+          _ref.read(routerProvider).go('/chat');
+        } else if (route == '/models/details' &&
+            modelId != null &&
+            modelId.isNotEmpty) {
+          _ref.read(routerProvider).go('/models/providers');
+          _ref
+              .read(routerProvider)
+              .push('/models/details?id=${Uri.encodeComponent(modelId)}');
+        } else if (route != null && route.isNotEmpty) {
+          _ref.read(routerProvider).go('/chat');
+          _ref.read(routerProvider).push(route);
         }
       }
     });

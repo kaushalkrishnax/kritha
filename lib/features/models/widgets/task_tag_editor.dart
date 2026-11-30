@@ -1,11 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:hugeicons/hugeicons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/capability_colors.dart';
 import '../../../core/theme.dart';
 import '../../../widgets/create_popup.dart';
-import '../../../widgets/kritha_form_field.dart';
 import '../../intelligence/models/task_registry.dart';
 import '../setup/action_preferences.dart';
 
@@ -21,8 +19,8 @@ const canonicalEditableTaskIds = <AiTaskId>[
   AiTaskId.videoGeneration,
 ];
 
-// Chip/pill task tag editor with space-to-commit input and duplicate prevention.
-class TaskTagEditor extends StatefulWidget {
+// Compact, curved selectable canonical task tag pills.
+class TaskTagEditor extends StatelessWidget {
   const TaskTagEditor({
     super.key,
     required this.selectedTasks,
@@ -32,154 +30,94 @@ class TaskTagEditor extends StatefulWidget {
   final List<AiTaskId> selectedTasks;
   final ValueChanged<List<AiTaskId>> onChanged;
 
-  @override
-  State<TaskTagEditor> createState() => _TaskTagEditorState();
-}
-
-class _TaskTagEditorState extends State<TaskTagEditor> {
-  final _inputController = TextEditingController();
-  String? _errorText;
-
-  @override
-  void dispose() {
-    _inputController.dispose();
-    super.dispose();
-  }
-
-  void _commitRaw(String raw) {
-    final token = raw.trim();
-    if (token.isEmpty) return;
-    final matched = _matchTaskId(token);
-    if (matched == null) {
-      setState(() => _errorText = 'Unknown task tag "$token".');
-      return;
+  void _toggle(AiTaskId task) {
+    if (selectedTasks.contains(task)) {
+      onChanged([
+        for (final item in selectedTasks)
+          if (item != task) item,
+      ]);
+    } else {
+      onChanged([...selectedTasks, task]);
     }
-    if (widget.selectedTasks.contains(matched)) {
-      _inputController.clear();
-      setState(() => _errorText = null);
-      return;
-    }
-    _inputController.clear();
-    setState(() => _errorText = null);
-    widget.onChanged([...widget.selectedTasks, matched]);
-  }
-
-  AiTaskId? _matchTaskId(String raw) {
-    final normalized = raw.toLowerCase().replaceAll(RegExp(r'[\s_-]+'), '');
-    for (final task in canonicalEditableTaskIds) {
-      final idNorm = task.id.toLowerCase().replaceAll(RegExp(r'[\s_-]+'), '');
-      final nameNorm = task.name.toLowerCase();
-      final displayNorm = task.displayName.toLowerCase().replaceAll(
-        RegExp(r'[\s_-]+'),
-        '',
-      );
-      if (normalized == idNorm ||
-          normalized == nameNorm ||
-          normalized == displayNorm) {
-        return task;
-      }
-    }
-    return null;
-  }
-
-  void _removeTask(AiTaskId task) {
-    widget.onChanged([
-      for (final item in widget.selectedTasks)
-        if (item != task) item,
-    ]);
-  }
-
-  void _addTask(AiTaskId task) {
-    if (widget.selectedTasks.contains(task)) return;
-    setState(() => _errorText = null);
-    widget.onChanged([...widget.selectedTasks, task]);
   }
 
   @override
   Widget build(BuildContext context) {
-    final remaining = [
-      for (final task in canonicalEditableTaskIds)
-        if (!widget.selectedTasks.contains(task)) task,
-    ];
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (widget.selectedTasks.isEmpty)
+        if (selectedTasks.isEmpty) ...[
           Text(
             'Select at least one canonical task tag.',
             style: TextStyle(
               fontSize: KrithaText.sizeXs,
               color: KrithaColors.error,
             ),
-          )
-        else
-          Wrap(
-            spacing: KrithaSpacing.s6,
-            runSpacing: KrithaSpacing.s6,
-            children: [
-              for (final task in widget.selectedTasks)
-                InputChip(
-                  label: Text(
-                    task.displayName,
-                    style: TextStyle(
-                      fontSize: KrithaText.sizeXs,
-                      fontWeight: FontWeight.w600,
-                      color: taskColor(task),
-                    ),
-                  ),
-                  backgroundColor: taskColor(task).withValues(alpha: 0.12),
-                  side: BorderSide(
-                    color: taskColor(task).withValues(alpha: 0.45),
-                  ),
-                  deleteIcon: KrithaIcon(
-                    icon: HugeIcons.strokeRoundedX,
-                    size: 14,
-                    color: taskColor(task),
-                  ),
-                  onDeleted: () => _removeTask(task),
-                ),
-            ],
           ),
-        SizedBox(height: KrithaSpacing.s8),
-        KrithaFormField(
-          label: 'Add task tag (e.g. textGeneration)',
-          controller: _inputController,
-          errorText: _errorText,
-          textInputAction: TextInputAction.done,
-          onChanged: (value) {
-            if (value.endsWith(' ')) {
-              _commitRaw(value);
-            }
-          },
-          onSubmitted: _commitRaw,
-        ),
-        if (remaining.isNotEmpty) ...[
-          SizedBox(height: KrithaSpacing.s8),
-          Wrap(
-            spacing: KrithaSpacing.s6,
-            runSpacing: KrithaSpacing.s6,
-            children: [
-              for (final task in remaining)
-                ActionChip(
-                  label: Text(
-                    '+ ${task.displayName}',
-                    style: TextStyle(
-                      fontSize: KrithaText.size2xs,
-                      fontWeight: FontWeight.w500,
-                      color: taskColor(task),
-                    ),
-                  ),
-                  backgroundColor: taskColor(task).withValues(alpha: 0.08),
-                  side: BorderSide(
-                    color: taskColor(task).withValues(alpha: 0.3),
-                  ),
-                  onPressed: () => _addTask(task),
-                ),
-            ],
-          ),
+          SizedBox(height: KrithaSpacing.s6),
         ],
+        Wrap(
+          spacing: KrithaSpacing.s6,
+          runSpacing: KrithaSpacing.s6,
+          children: [
+            for (final task in canonicalEditableTaskIds)
+              _SelectableTaskPill(
+                label: task.displayName,
+                accentColor: taskColor(task),
+                selected: selectedTasks.contains(task),
+                onTap: () => _toggle(task),
+              ),
+          ],
+        ),
       ],
+    );
+  }
+}
+
+class _SelectableTaskPill extends StatelessWidget {
+  const _SelectableTaskPill({
+    required this.label,
+    required this.accentColor,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final Color accentColor;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final bgColor = selected
+        ? accentColor.withValues(alpha: 0.14)
+        : KrithaColors.bgSecondary.withValues(alpha: 0.55);
+    final borderColor = selected
+        ? accentColor.withValues(alpha: 0.55)
+        : KrithaColors.borderSubtle;
+    final textColor = selected ? accentColor : KrithaColors.textMuted;
+
+    return Material(
+      color: bgColor,
+      shape: StadiumBorder(side: BorderSide(color: borderColor)),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: KrithaSpacing.s10,
+            vertical: KrithaSpacing.s6,
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: KrithaText.size2xs,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              color: textColor,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

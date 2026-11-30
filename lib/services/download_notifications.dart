@@ -17,6 +17,8 @@ class DownloadNotification {
     required this.id,
     required this.modelName,
     required this.fileName,
+    this.modelId,
+    this.route,
     this.receivedBytes = 0,
     this.totalBytes = 0,
     this.paused = false,
@@ -25,6 +27,8 @@ class DownloadNotification {
   final String id;
   final String modelName;
   final String fileName;
+  final String? modelId;
+  final String? route;
   final int receivedBytes;
   final int totalBytes;
   final bool paused;
@@ -37,6 +41,8 @@ class DownloadNotification {
   DownloadNotification copyWith({
     String? modelName,
     String? fileName,
+    String? modelId,
+    String? route,
     int? receivedBytes,
     int? totalBytes,
     bool? paused,
@@ -45,6 +51,8 @@ class DownloadNotification {
       id: id,
       modelName: modelName ?? this.modelName,
       fileName: fileName ?? this.fileName,
+      modelId: modelId ?? this.modelId,
+      route: route ?? this.route,
       receivedBytes: receivedBytes ?? this.receivedBytes,
       totalBytes: totalBytes ?? this.totalBytes,
       paused: paused ?? this.paused,
@@ -56,6 +64,8 @@ class DownloadNotification {
     'notificationId': notificationId,
     'modelName': modelName,
     'fileName': fileName,
+    if (modelId != null) 'modelId': modelId,
+    if (route != null) 'route': route,
     'receivedBytes': receivedBytes,
     'totalBytes': totalBytes,
     'progress': progress,

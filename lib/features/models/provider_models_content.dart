@@ -948,13 +948,13 @@ class _AddManualRemoteModelDialogState
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             KrithaFormField(
-              label: 'Model ID',
+              label: 'Model ID *',
               controller: _modelIdController,
               errorText: _error,
             ),
             SizedBox(height: KrithaSpacing.s10),
             KrithaFormField(
-              label: 'Display name (optional)',
+              label: 'Display name',
               controller: _displayNameController,
             ),
             SizedBox(height: KrithaSpacing.s10),

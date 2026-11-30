@@ -255,7 +255,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             onPressed: () => Navigator.of(context).pop(),
           ),
         ],
-        child: SizedBox(
+        child: Padding(
+          padding: EdgeInsets.all(KrithaSpacing.s20),
           child: files.isEmpty
               ? Text(
                   'No uploaded files in this chat.',

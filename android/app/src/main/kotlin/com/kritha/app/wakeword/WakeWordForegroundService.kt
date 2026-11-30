@@ -33,6 +33,13 @@ class WakeWordForegroundService : Service() {
         private const val NOTIFICATION_ID = 4210
         private const val ACTION_STOP = "com.kritha.app.wakeword.STOP"
         private const val ACTION_TOGGLE = "com.kritha.app.wakeword.TOGGLE"
+        private const val ACTION_LIVE_START = "com.kritha.app.wakeword.LIVE_START"
+        private const val ACTION_LIVE_UPDATE = "com.kritha.app.wakeword.LIVE_UPDATE"
+        private const val ACTION_LIVE_STOP = "com.kritha.app.wakeword.LIVE_STOP"
+        private const val ACTION_LIVE_END = "com.kritha.app.wakeword.LIVE_END"
+        private const val ACTION_LIVE_MUTE = "com.kritha.app.wakeword.LIVE_MUTE"
+        private const val EXTRA_LIVE_MUTED = "live.muted"
+        private const val EXTRA_LIVE_SESSION_ID = "live.sessionId"
         private const val SAMPLE_RATE = 16_000
         private const val WINDOW_SAMPLES = 16_000
         private const val SLICE_SAMPLES = 4_000
@@ -53,6 +60,34 @@ class WakeWordForegroundService : Service() {
             } else {
                 context.startService(intent)
             }
+        }
+
+        fun startLiveTalk(context: Context, sessionId: String?) {
+            val intent = Intent(context, WakeWordForegroundService::class.java).apply {
+                action = ACTION_LIVE_START
+                if (!sessionId.isNullOrBlank()) putExtra(EXTRA_LIVE_SESSION_ID, sessionId)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
+        }
+
+        fun updateLiveTalk(context: Context, muted: Boolean, sessionId: String?) {
+            val service = instance ?: return
+            service.liveTalkMuted.set(muted)
+            if (!sessionId.isNullOrBlank()) {
+                service.liveTalkSessionId = sessionId
+            }
+            if (service.liveTalkActive.get()) {
+                service.refreshNotification()
+            }
+        }
+
+        fun stopLiveTalk(context: Context) {
+            val service = instance ?: return
+            service.finishLiveTalkMode()
         }
 
         fun stop(context: Context) {
@@ -89,6 +124,11 @@ class WakeWordForegroundService : Service() {
     private val paused = AtomicBoolean(false)
     private val pausedForMic = AtomicBoolean(false)
     private val overlayActive = AtomicBoolean(false)
+    private val liveTalkActive = AtomicBoolean(false)
+    private val liveTalkMuted = AtomicBoolean(false)
+    private val wakeWordWasRunningBeforeLive = AtomicBoolean(false)
+    @Volatile private var liveTalkSessionId: String? = null
+    @Volatile private var liveTalkStartedAtMs: Long = 0L
     private val recorder = AtomicReference<AudioRecord?>(null)
     private var wakeLock: PowerManager.WakeLock? = null
     private var lastDetectionAt = 0L
@@ -100,7 +140,6 @@ class WakeWordForegroundService : Service() {
         createNotificationChannel()
         startForegroundCompat(buildNotification())
         acquireWakeLock()
-        startListening()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -119,7 +158,31 @@ class WakeWordForegroundService : Service() {
                 }
                 refreshNotification()
             }
-            else -> if (!paused.get()) startListening()
+            ACTION_LIVE_START -> {
+                val sid = intent.getStringExtra(EXTRA_LIVE_SESSION_ID)
+                beginLiveTalkMode(sid)
+            }
+            ACTION_LIVE_UPDATE -> {
+                liveTalkMuted.set(intent.getBooleanExtra(EXTRA_LIVE_MUTED, false))
+                intent.getStringExtra(EXTRA_LIVE_SESSION_ID)?.let { liveTalkSessionId = it }
+                if (liveTalkActive.get()) refreshNotification()
+            }
+            ACTION_LIVE_STOP -> finishLiveTalkMode()
+            ACTION_LIVE_END -> {
+                WakeWordEvents.emitLiveTalkAction("end")
+                finishLiveTalkMode()
+            }
+            ACTION_LIVE_MUTE -> {
+                val nextMuted = !liveTalkMuted.get()
+                liveTalkMuted.set(nextMuted)
+                refreshNotification()
+                WakeWordEvents.emitLiveTalkAction("mute_toggle")
+            }
+            else -> {
+                wakeWordWasRunningBeforeLive.set(true)
+                if (!paused.get() && !liveTalkActive.get()) startListening()
+                refreshNotification()
+            }
         }
         return START_STICKY
     }
@@ -137,8 +200,32 @@ class WakeWordForegroundService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    private fun beginLiveTalkMode(sessionId: String?) {
+        if (!liveTalkActive.get()) {
+            wakeWordWasRunningBeforeLive.set(listening.get() || (!paused.get() && wakeWordWasRunningBeforeLive.get()))
+            liveTalkStartedAtMs = System.currentTimeMillis()
+        }
+        liveTalkActive.set(true)
+        liveTalkMuted.set(false)
+        if (!sessionId.isNullOrBlank()) liveTalkSessionId = sessionId
+        stopListening()
+        refreshNotification()
+    }
+
+    private fun finishLiveTalkMode() {
+        if (!liveTalkActive.compareAndSet(true, false)) return
+        liveTalkMuted.set(false)
+        liveTalkSessionId = null
+        if (wakeWordWasRunningBeforeLive.get() && !paused.get()) {
+            refreshNotification()
+            startListening()
+        } else {
+            stopSelf()
+        }
+    }
+
     private fun startListening() {
-        if (paused.get() || pausedForMic.get() || overlayActive.get() || !WakeWordNative.available) return
+        if (paused.get() || pausedForMic.get() || overlayActive.get() || liveTalkActive.get() || !WakeWordNative.available) return
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) !=
             PackageManager.PERMISSION_GRANTED
         ) {
@@ -269,6 +356,9 @@ class WakeWordForegroundService : Service() {
     }
 
     private fun buildNotification(): Notification {
+        if (liveTalkActive.get()) {
+            return buildLiveTalkNotification()
+        }
         val openApp = packageManager.getLaunchIntentForPackage(packageName)?.let { intent ->
             PendingIntent.getActivity(
                 this,
@@ -303,6 +393,60 @@ class WakeWordForegroundService : Service() {
             .setOngoing(true)
             .addAction(0, if (paused.get()) "Resume" else "Pause", toggle)
             .addAction(0, "Stop", stop)
+            .build()
+    }
+
+    private fun buildLiveTalkNotification(): Notification {
+        val openChatIntent = Intent(this, MainActivity::class.java).apply {
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP,
+            )
+            putExtra(MainActivity.EXTRA_NAVIGATE_ROUTE, "/chat")
+            liveTalkSessionId?.let { putExtra(MainActivity.EXTRA_NAVIGATE_SESSION_ID, it) }
+        }
+        val openChat = PendingIntent.getActivity(
+            this,
+            10,
+            openChatIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val endPending = PendingIntent.getService(
+            this,
+            11,
+            Intent(this, WakeWordForegroundService::class.java).setAction(ACTION_LIVE_END),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val mutePending = PendingIntent.getService(
+            this,
+            12,
+            Intent(this, WakeWordForegroundService::class.java).setAction(ACTION_LIVE_MUTE),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val isMuted = liveTalkMuted.get()
+        val bodyText = if (isMuted) {
+            "Your mic is muted. Tap Unmute to continue talking.\n\nSay 'Stop' to end Live, or swipe down from the top of your screen to find this notification."
+        } else {
+            "The mic is on, so Kritha can hear and respond.\n\nSay 'Stop' to end Live, or swipe down from the top of your screen to find this notification."
+        }
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this).setPriority(Notification.PRIORITY_LOW)
+        }
+        return builder
+            .setSmallIcon(R.drawable.ic_stat_kritha)
+            .setContentTitle("Live with Kritha")
+            .setContentText(if (isMuted) "Your mic is muted." else "The mic is on, so Kritha can hear and respond.")
+            .setStyle(Notification.BigTextStyle().bigText(bodyText))
+            .setWhen(liveTalkStartedAtMs)
+            .setUsesChronometer(true)
+            .setContentIntent(openChat)
+            .setOngoing(true)
+            .addAction(0, "End", endPending)
+            .addAction(0, if (isMuted) "Unmute" else "Mute", mutePending)
             .build()
     }
 

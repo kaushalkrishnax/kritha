@@ -311,6 +311,7 @@ class _ManagedDownloadHandle {
         id: id,
         modelName: title,
         fileName: subtitle,
+        route: id.contains('embedding') ? '/settings/local-assistant' : null,
         receivedBytes: _snapshot.receivedBytes,
         totalBytes: _snapshot.totalBytes,
       ),

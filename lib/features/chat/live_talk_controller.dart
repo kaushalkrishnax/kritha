@@ -23,6 +23,7 @@ import 'widgets/composer/composer_controller.dart';
 class LiveTalkState {
   const LiveTalkState({
     this.active = false,
+    this.muted = false,
     this.phase = LiveTalkPhase.listening,
     this.audioLevel = 0.0,
     this.lastTranscript = '',
@@ -31,6 +32,7 @@ class LiveTalkState {
   });
 
   final bool active;
+  final bool muted;
   final LiveTalkPhase phase;
   final double audioLevel;
   final String lastTranscript;
@@ -39,6 +41,7 @@ class LiveTalkState {
 
   LiveTalkState copyWith({
     bool? active,
+    bool? muted,
     LiveTalkPhase? phase,
     double? audioLevel,
     String? lastTranscript,
@@ -48,6 +51,7 @@ class LiveTalkState {
   }) {
     return LiveTalkState(
       active: active ?? this.active,
+      muted: muted ?? this.muted,
       phase: phase ?? this.phase,
       audioLevel: audioLevel ?? this.audioLevel,
       lastTranscript: lastTranscript ?? this.lastTranscript,
@@ -64,9 +68,12 @@ class LiveTalkNotifier extends Notifier<LiveTalkState> {
   static const _bargeInSpeechProbability = 0.6;
   static const _bargeInConfirmFrames = 3;
   static const _maxUtteranceSeconds = 30;
+  static const _inactivityTimeout = Duration(minutes: 1);
 
   AudioRecorder? _recorder;
   StreamSubscription<Uint8List>? _audioSub;
+  StreamSubscription<Map<String, Object?>>? _eventSub;
+  Timer? _inactivityTimer;
   AudioPlayer? _player;
   SileroVadSession? _vad;
   TtsPlaybackPipeline? _pipeline;
@@ -135,6 +142,11 @@ class LiveTalkNotifier extends Notifier<LiveTalkState> {
       ..setLiveTalkPhase(LiveTalkPhase.listening);
     state = const LiveTalkState(active: true, phase: LiveTalkPhase.listening);
     unawaited(WakeWordBridge.setKeepScreenOn(true));
+    final currentSessionId =
+        ref.read(chatControllerProvider).value?.currentSessionId;
+    unawaited(WakeWordBridge.startLiveTalkNotification(sessionId: currentSessionId));
+    _attachNotificationActions(epoch);
+    _resetInactivityTimer(epoch);
 
     _usingDeviceAsr = sttModelId == null || sttModelId.trim().isEmpty;
     if (_usingDeviceAsr) {
@@ -198,9 +210,63 @@ class LiveTalkNotifier extends Notifier<LiveTalkState> {
     );
   }
 
+  void _attachNotificationActions(int epoch) {
+    _eventSub?.cancel();
+    _eventSub = WakeWordBridge.events.listen((event) {
+      if (epoch != _sessionEpoch || !state.active) return;
+      if (event['type'] == 'live_talk_action') {
+        final action = event['action'];
+        if (action == 'end') {
+          unawaited(stop());
+        } else if (action == 'mute_toggle') {
+          unawaited(toggleMute());
+        }
+      }
+    });
+  }
+
+  void _resetInactivityTimer(int epoch) {
+    _inactivityTimer?.cancel();
+    _inactivityTimer = Timer(_inactivityTimeout, () {
+      if (epoch == _sessionEpoch &&
+          state.active &&
+          state.phase == LiveTalkPhase.listening &&
+          !state.muted) {
+        unawaited(stop());
+      }
+    });
+  }
+
+  Future<void> toggleMute() async {
+    if (!state.active) return;
+    final nextMuted = !state.muted;
+    state = state.copyWith(muted: nextMuted);
+    final sessionId = ref.read(chatControllerProvider).value?.currentSessionId;
+    unawaited(
+      WakeWordBridge.updateLiveTalkNotification(
+        muted: nextMuted,
+        sessionId: sessionId,
+      ),
+    );
+    if (_usingDeviceAsr) {
+      if (nextMuted) {
+        try {
+          await ref.read(deviceAsrServiceProvider).cancelListening();
+        } on Object {
+          // Best-effort cancel.
+        }
+      } else if (state.phase == LiveTalkPhase.listening) {
+        unawaited(_startDeviceAsrTurn(_sessionEpoch));
+      }
+    }
+    if (!nextMuted) {
+      _resetInactivityTimer(_sessionEpoch);
+    }
+  }
+
   void _onAudioChunk(Uint8List chunk, int epoch) {
     if (epoch != _sessionEpoch || !state.active) return;
-    if (state.phase.isPaused) return;
+    if (state.phase.isPaused || state.muted) return;
     _pcmCarry.addAll(chunk);
 
     const frameByteCount = SileroVadSession.frameSamples * 2;
@@ -242,6 +308,7 @@ class LiveTalkNotifier extends Notifier<LiveTalkState> {
 
       final signal = _turnDetector.accept(probability);
       if (signal == TurnSignal.speechStart) {
+        _resetInactivityTimer(epoch);
         if (assistantActive) {
           unawaited(_interruptAssistant());
         }
@@ -435,6 +502,12 @@ class LiveTalkNotifier extends Notifier<LiveTalkState> {
       return;
     }
 
+    final normalized = transcript.trim().toLowerCase().replaceAll(RegExp(r'[.!?]+$'), '');
+    if (normalized == 'stop' || normalized == 'stop live') {
+      await stop();
+      return;
+    }
+
     ProviderSubscription<AsyncValue<ChatState>>? chatSub;
     TtsPlaybackPipeline? pipeline;
     DeviceTtsSession? deviceTts;
@@ -551,10 +624,18 @@ class LiveTalkNotifier extends Notifier<LiveTalkState> {
       _preRollBuffer.clear();
       _utteranceBytes.clear();
       _setPhase(LiveTalkPhase.listening);
+      _resetInactivityTimer(epoch);
+      final sessionId = ref.read(chatControllerProvider).value?.currentSessionId;
+      unawaited(
+        WakeWordBridge.updateLiveTalkNotification(
+          muted: state.muted,
+          sessionId: sessionId,
+        ),
+      );
       if (playbackError != null) {
         state = state.copyWith(errorMessage: '$playbackError');
       }
-      if (_usingDeviceAsr) {
+      if (_usingDeviceAsr && !state.muted) {
         unawaited(_startDeviceAsrTurn(epoch));
       }
     } on Object catch (error) {
@@ -619,8 +700,13 @@ class LiveTalkNotifier extends Notifier<LiveTalkState> {
     _bargeInStreak = 0;
     _usingDeviceAsr = false;
     _deviceTurnTranscript = '';
+    _inactivityTimer?.cancel();
+    _inactivityTimer = null;
+    await _eventSub?.cancel();
+    _eventSub = null;
     await _audioSub?.cancel();
     _audioSub = null;
+    unawaited(WakeWordBridge.stopLiveTalkNotification());
     if (usingDeviceAsr) {
       try {
         await ref.read(deviceAsrServiceProvider).cancelListening();

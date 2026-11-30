@@ -297,8 +297,9 @@ class _KrithaOverlayScreenState extends ConsumerState<KrithaOverlayScreen> {
                                   IconButton(
                                     tooltip: 'Open in app',
                                     visualDensity: VisualDensity.compact,
-                                    onPressed: () =>
-                                        WakeWordBridge.openMainApp(),
+                                    onPressed: () => WakeWordBridge.openMainApp(
+                                      sessionId: chat?.currentSessionId,
+                                    ),
                                     icon: KrithaIcon(
                                       icon: HugeIcons.strokeRoundedArrowExpand,
                                       size: KrithaIcons.sm,

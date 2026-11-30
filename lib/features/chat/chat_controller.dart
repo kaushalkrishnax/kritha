@@ -23,6 +23,7 @@ import '../intelligence/models/tool_models.dart';
 import '../intelligence/providers/providers.dart';
 import '../models/active/active_models.dart';
 import '../models/catalogue/catalogue_model.dart';
+import '../providers/provider_stores.dart';
 import 'conversation_context.dart';
 import 'widgets/activity_card.dart';
 
@@ -197,6 +198,17 @@ class ChatController extends AsyncNotifier<ChatState> {
       };
     } on Object {
       return const {};
+    }
+  }
+
+  Future<void> _recordProviderUsage(String providerId, {required bool ok}) async {
+    try {
+      final store = ref.read(providerUsageStoreProvider);
+      final map = await store.read();
+      final current = map[providerId] ?? const ProviderUsage();
+      await store.write({...map, providerId: current.record(ok: ok)});
+    } on Object {
+      // Provider usage recording is best-effort.
     }
   }
 
@@ -731,7 +743,14 @@ class ChatController extends AsyncNotifier<ChatState> {
         if (generation != _generation) return;
         final current = iterator.current;
         if (current.modelId.isNotEmpty) {
-          turnUsage['modelId'] = current.modelId;
+          final resolvedModel = active.models[current.modelId];
+          final externalId = resolvedModel?.externalModelId.trim();
+          turnUsage['modelId'] = (externalId != null && externalId.isNotEmpty)
+              ? externalId
+              : current.modelId;
+          if (resolvedModel != null) {
+            turnUsage['providerId'] = resolvedModel.providerId;
+          }
         }
         if (current.latency.inMilliseconds > 0) {
           turnUsage['latencyMs'] = '${current.latency.inMilliseconds}';
@@ -1093,6 +1112,10 @@ class ChatController extends AsyncNotifier<ChatState> {
     if (usage.isNotEmpty) {
       nextUsageMap = {...latest.usageByMessageId, reply.id: usage};
       unawaited(_saveUsageMap(nextUsageMap));
+      final providerId = usage['providerId'];
+      if (providerId != null && providerId.isNotEmpty) {
+        unawaited(_recordProviderUsage(providerId, ok: true));
+      }
     }
     state = AsyncData(
       latest.copyWith(

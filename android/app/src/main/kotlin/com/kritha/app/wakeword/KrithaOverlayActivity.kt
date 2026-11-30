@@ -7,7 +7,6 @@ import android.os.Bundle
 import android.view.ViewGroup
 import android.view.WindowManager
 import com.kritha.app.MainActivity
-import com.kritha.app.downloads.DownloadNotificationBridge
 import com.kritha.app.tools.DeviceToolsBridge
 import com.kritha.app.tools.LocalEmbeddingsBridge
 import com.kritha.app.voice.KrithaVoiceInteractionSessionService
@@ -39,7 +38,6 @@ class KrithaOverlayActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         WakeWordBridge(this, isOverlay = true).register(flutterEngine)
-        DownloadNotificationBridge(flutterEngine.dartExecutor.binaryMessenger, this).register()
         val toolsBridge = DeviceToolsBridge(flutterEngine.dartExecutor.binaryMessenger, this)
         toolsBridge.register()
         deviceToolsBridge = toolsBridge
