@@ -1,6 +1,7 @@
 package com.kritha.app.accessibility
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.accessibilityservice.GestureDescription
 import android.content.ComponentName
 import android.content.Context
@@ -8,6 +9,7 @@ import android.graphics.Path
 import android.os.Build
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 
 class KrithaAccessibilityService : AccessibilityService() {
@@ -18,11 +20,21 @@ class KrithaAccessibilityService : AccessibilityService() {
 
         fun isEnabled(context: Context): Boolean {
             if (instance != null) return true
+            val component = ComponentName(context, KrithaAccessibilityService::class.java)
+            val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+            val enabledList = am?.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+            if (enabledList?.any {
+                    val si = it.resolveInfo?.serviceInfo
+                    si != null && si.packageName == context.packageName &&
+                        si.name == KrithaAccessibilityService::class.java.name
+                } == true
+            ) {
+                return true
+            }
             val enabledServices = Settings.Secure.getString(
                 context.contentResolver,
                 Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
             ) ?: return false
-            val component = ComponentName(context, KrithaAccessibilityService::class.java)
             return enabledServices.split(':').any {
                 it.equals(component.flattenToString(), ignoreCase = true) ||
                     it.equals(component.flattenToShortString(), ignoreCase = true)

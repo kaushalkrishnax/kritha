@@ -10,11 +10,17 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
+import android.media.AudioRecordingConfiguration
 import android.media.MediaRecorder
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
@@ -86,8 +92,12 @@ class WakeWordForegroundService : Service() {
         }
 
         fun stopLiveTalk(context: Context) {
-            val service = instance ?: return
-            service.finishLiveTalkMode()
+            val service = instance
+            if (service != null) {
+                service.finishLiveTalkMode()
+            } else {
+                context.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
+            }
         }
 
         fun stop(context: Context) {
@@ -123,13 +133,18 @@ class WakeWordForegroundService : Service() {
     private val listening = AtomicBoolean(false)
     private val paused = AtomicBoolean(false)
     private val pausedForMic = AtomicBoolean(false)
+    private val pausedForExternalMic = AtomicBoolean(false)
     private val overlayActive = AtomicBoolean(false)
     private val liveTalkActive = AtomicBoolean(false)
     private val liveTalkMuted = AtomicBoolean(false)
     private val wakeWordWasRunningBeforeLive = AtomicBoolean(false)
     @Volatile private var liveTalkSessionId: String? = null
     @Volatile private var liveTalkStartedAtMs: Long = 0L
+    @Volatile private var wakeWordAudioSessionId: Int = AudioManager.AUDIO_SESSION_ID_GENERATE
     private val recorder = AtomicReference<AudioRecord?>(null)
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var recordingCallback: AudioManager.AudioRecordingCallback? = null
+    private var liveTalkFocusRequest: AudioFocusRequest? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var lastDetectionAt = 0L
 
@@ -140,6 +155,7 @@ class WakeWordForegroundService : Service() {
         createNotificationChannel()
         startForegroundCompat(buildNotification())
         acquireWakeLock()
+        registerRecordingCallback()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -191,6 +207,8 @@ class WakeWordForegroundService : Service() {
         if (instance === this) instance = null
         isRunning = false
         paused.set(true)
+        unregisterRecordingCallback()
+        abandonLiveTalkAudioFocus()
         stopListening()
         KrithaOverlayActivity.stopIfActive()
         wakeLock?.let { if (it.isHeld) it.release() }
@@ -202,9 +220,16 @@ class WakeWordForegroundService : Service() {
 
     private fun beginLiveTalkMode(sessionId: String?) {
         if (!liveTalkActive.get()) {
-            wakeWordWasRunningBeforeLive.set(listening.get() || (!paused.get() && wakeWordWasRunningBeforeLive.get()))
+            wakeWordWasRunningBeforeLive.set(
+                listening.get() ||
+                    pausedForMic.get() ||
+                    (!paused.get() && wakeWordWasRunningBeforeLive.get()),
+            )
             liveTalkStartedAtMs = System.currentTimeMillis()
+            requestLiveTalkAudioFocus()
         }
+        pausedForMic.set(false)
+        pausedForExternalMic.set(false)
         liveTalkActive.set(true)
         liveTalkMuted.set(false)
         if (!sessionId.isNullOrBlank()) liveTalkSessionId = sessionId
@@ -216,16 +241,39 @@ class WakeWordForegroundService : Service() {
         if (!liveTalkActive.compareAndSet(true, false)) return
         liveTalkMuted.set(false)
         liveTalkSessionId = null
+        pausedForMic.set(false)
+        pausedForExternalMic.set(false)
+        abandonLiveTalkAudioFocus()
         if (wakeWordWasRunningBeforeLive.get() && !paused.get()) {
             refreshNotification()
             startListening()
+            mainHandler.postDelayed({
+                if (isRunning && !liveTalkActive.get() && !paused.get() && !listening.get()) {
+                    startListening()
+                }
+            }, 350L)
         } else {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+            } else {
+                @Suppress("DEPRECATION")
+                stopForeground(true)
+            }
+            getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
             stopSelf()
         }
     }
 
     private fun startListening() {
-        if (paused.get() || pausedForMic.get() || overlayActive.get() || liveTalkActive.get() || !WakeWordNative.available) return
+        if (paused.get() ||
+            pausedForMic.get() ||
+            pausedForExternalMic.get() ||
+            overlayActive.get() ||
+            liveTalkActive.get() ||
+            !WakeWordNative.available
+        ) {
+            return
+        }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) !=
             PackageManager.PERMISSION_GRANTED
         ) {
@@ -242,12 +290,14 @@ class WakeWordForegroundService : Service() {
                 return@thread
             }
             recorder.set(audioRecord)
+            wakeWordAudioSessionId = audioRecord.audioSessionId
             try {
                 audioRecord.startRecording()
                 runDetectionLoop(audioRecord)
             } catch (error: Throwable) {
                 Log.e(TAG, "Wake-word recording loop failed", error)
             } finally {
+                wakeWordAudioSessionId = AudioManager.AUDIO_SESSION_ID_GENERATE
                 recorder.compareAndSet(audioRecord, null)
                 runCatching { audioRecord.stop() }
                 audioRecord.release()
@@ -337,6 +387,72 @@ class WakeWordForegroundService : Service() {
                 maxOf(minimum, WINDOW_SAMPLES * 2),
             ).takeIf { it.state == AudioRecord.STATE_INITIALIZED }
         }.onFailure { Log.e(TAG, "Could not initialize AudioRecord", it) }.getOrNull()
+    }
+
+    private fun registerRecordingCallback() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
+        val audioManager = getSystemService(AudioManager::class.java) ?: return
+        val callback = object : AudioManager.AudioRecordingCallback() {
+            override fun onRecordingConfigChanged(configs: MutableList<AudioRecordingConfiguration>) {
+                if (liveTalkActive.get()) return
+                val ownSession = wakeWordAudioSessionId
+                val externalActive = configs.any {
+                    it.clientAudioSessionId != ownSession
+                }
+                if (externalActive) {
+                    if (pausedForExternalMic.compareAndSet(false, true)) {
+                        stopListening()
+                    }
+                } else {
+                    if (pausedForExternalMic.compareAndSet(true, false)) {
+                        startListening()
+                    }
+                }
+            }
+        }
+        recordingCallback = callback
+        audioManager.registerAudioRecordingCallback(callback, mainHandler)
+    }
+
+    private fun unregisterRecordingCallback() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
+        val callback = recordingCallback ?: return
+        recordingCallback = null
+        getSystemService(AudioManager::class.java)?.unregisterAudioRecordingCallback(callback)
+    }
+
+    private fun requestLiveTalkAudioFocus() {
+        val audioManager = getSystemService(AudioManager::class.java) ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build()
+            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                .setAudioAttributes(attrs)
+                .setAcceptsDelayedFocusGain(false)
+                .build()
+            liveTalkFocusRequest = req
+            audioManager.requestAudioFocus(req)
+        } else {
+            @Suppress("DEPRECATION")
+            audioManager.requestAudioFocus(
+                null,
+                AudioManager.STREAM_VOICE_CALL,
+                AudioManager.AUDIOFOCUS_GAIN_TRANSIENT,
+            )
+        }
+    }
+
+    private fun abandonLiveTalkAudioFocus() {
+        val audioManager = getSystemService(AudioManager::class.java) ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            liveTalkFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
+            liveTalkFocusRequest = null
+        } else {
+            @Suppress("DEPRECATION")
+            audioManager.abandonAudioFocus(null)
+        }
     }
 
     private fun stopListening() {

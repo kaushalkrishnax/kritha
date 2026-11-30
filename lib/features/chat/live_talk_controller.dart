@@ -706,7 +706,6 @@ class LiveTalkNotifier extends Notifier<LiveTalkState> {
     _eventSub = null;
     await _audioSub?.cancel();
     _audioSub = null;
-    unawaited(WakeWordBridge.stopLiveTalkNotification());
     if (usingDeviceAsr) {
       try {
         await ref.read(deviceAsrServiceProvider).cancelListening();
@@ -720,6 +719,8 @@ class LiveTalkNotifier extends Notifier<LiveTalkState> {
       // Recorder may already be stopped.
     }
     await _stopPlayback();
+    await WakeWordBridge.stopLiveTalkNotification();
+    await WakeWordBridge.resumeListening();
     if (wasActive && ref.mounted) {
       try {
         await ref.read(chatControllerProvider.notifier).cancelReply();

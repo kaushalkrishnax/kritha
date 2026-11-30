@@ -27,11 +27,13 @@ class DictationBar extends ConsumerWidget {
       try {
         final transcript = (await notifier.transcribe()).trim();
         if (transcript.isEmpty || !context.mounted) return;
-        ref.read(composerProvider.notifier).setDraftText(transcript);
         if (send) {
+          ref.read(composerProvider.notifier).clearDraft();
           await ref
               .read(chatControllerProvider.notifier)
               .send(transcript, fromOverlay: fromOverlay);
+        } else {
+          ref.read(composerProvider.notifier).setDraftText(transcript);
         }
       } on DictationException catch (error) {
         if (!context.mounted) return;

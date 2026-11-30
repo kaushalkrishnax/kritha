@@ -677,6 +677,32 @@ class DeviceToolsBridge(
     }
 
     private fun handleTakeScreenshot(result: MethodChannel.Result) {
+        val service = KrithaAccessibilityService.instance
+        if (service != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val ok = service.performGlobal(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT)
+            result.success(
+                mapOf(
+                    "status" to if (ok) "ok" else "error",
+                    "action" to "take_screenshot",
+                    "tool_response" to if (ok) "Took screenshot" else "Could not take screenshot",
+                ),
+            )
+            return
+        }
+        if (KrithaAccessibilityService.isEnabled(activity)) {
+            result.success(
+                mapOf(
+                    "status" to "error",
+                    "action" to "take_screenshot",
+                    "tool_response" to if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+                        "Taking screenshots via Accessibility requires Android 9 or higher."
+                    } else {
+                        "Accessibility service is still connecting. Please try again."
+                    },
+                ),
+            )
+            return
+        }
         activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         result.success(
             mapOf(
@@ -699,12 +725,26 @@ class DeviceToolsBridge(
                 ),
             )
         } catch (_: SecurityException) {
+            val service = KrithaAccessibilityService.instance
+            if (service != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val ok = service.performGlobal(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
+                if (ok) {
+                    result.success(
+                        mapOf(
+                            "status" to "ok",
+                            "action" to "lock_screen",
+                            "tool_response" to "Locked screen",
+                        ),
+                    )
+                    return
+                }
+            }
             activity.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
             result.success(
                 mapOf(
                     "status" to "permission_denied",
                     "action" to "lock_screen",
-                    "tool_response" to "Please allow Device Admin permission",
+                    "tool_response" to "Please allow Device Admin or Accessibility permission",
                 ),
             )
         }
