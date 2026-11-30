@@ -234,9 +234,10 @@ void main() {
               ],
             );
           }
+          expect(req.messages.last.toolResults.single.result['note'], isNull);
           expect(
-            req.messages.last.toolResults.single.result['note'],
-            contains('once per user message'),
+            req.messages.last.toolResults.single.result['tools'],
+            isA<List>(),
           );
           return const AiResponse(
             text: 'Done',

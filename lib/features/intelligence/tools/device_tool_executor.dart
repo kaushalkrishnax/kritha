@@ -10,6 +10,8 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../services/memory_store.dart';
+
 // Honest response helper when a tool integration or plugin is not available.
 Map<String, dynamic> unimplementedToolResult(
   String toolName, {
@@ -394,13 +396,6 @@ class DeviceToolExecutor {
   static Future<Map<String, dynamic>> _executeMemoryStoreRecall(
     Map<String, dynamic> arguments,
   ) async {
-    const prefsKey = 'kritha.memory_store.v1';
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(prefsKey);
-    final Map<String, dynamic> store = raw == null
-        ? <String, dynamic>{}
-        : Map<String, dynamic>.from(jsonDecode(raw) as Map);
-
     final action = '${arguments['action'] ?? 'recall'}'.toLowerCase();
     final key = '${arguments['key'] ?? arguments['query'] ?? ''}'.trim();
     final value = arguments['value'] ?? arguments['content'];
@@ -413,8 +408,7 @@ class DeviceToolExecutor {
           'tool_response': 'Cannot store memory without a key.',
         };
       }
-      store[key] = '$value';
-      await prefs.setString(prefsKey, jsonEncode(store));
+      await MemoryStore.save(key, '$value');
       return {
         'status': 'ok',
         'action': 'memory_store_recall',
@@ -423,8 +417,7 @@ class DeviceToolExecutor {
       };
     }
     if (action == 'delete' || action == 'remove') {
-      store.remove(key);
-      await prefs.setString(prefsKey, jsonEncode(store));
+      await MemoryStore.delete(key);
       return {
         'status': 'ok',
         'action': 'memory_store_recall',
@@ -433,6 +426,7 @@ class DeviceToolExecutor {
       };
     }
     if (key.isEmpty || action == 'list') {
+      final store = await MemoryStore.loadAll();
       return {
         'status': 'ok',
         'action': 'memory_store_recall',
@@ -442,27 +436,24 @@ class DeviceToolExecutor {
             : store.entries.map((e) => '${e.key}: ${e.value}').join('\n'),
       };
     }
-    final exact = store[key];
-    if (exact != null) {
+    final recalled = await MemoryStore.recall(key);
+    if (recalled.exact != null) {
       return {
         'status': 'ok',
         'action': 'memory_store_recall',
         'key': key,
-        'value': exact,
-        'tool_response': '$key: $exact',
+        'value': recalled.exact,
+        'tool_response': '$key: ${recalled.exact}',
       };
     }
-    final lower = key.toLowerCase();
-    final matches = store.entries
-        .where((e) => e.key.toLowerCase().contains(lower) || '${e.value}'.toLowerCase().contains(lower))
-        .toList();
+    final matches = recalled.matches;
     return {
       'status': 'ok',
       'action': 'memory_store_recall',
-      'matches': {for (final m in matches) m.key: m.value},
+      'matches': matches,
       'tool_response': matches.isEmpty
           ? 'No memory found matching "$key".'
-          : matches.map((m) => '${m.key}: ${m.value}').join('\n'),
+          : matches.entries.map((m) => '${m.key}: ${m.value}').join('\n'),
     };
   }
 

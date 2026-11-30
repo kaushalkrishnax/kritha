@@ -163,26 +163,12 @@ class ToolExecutionPipeline {
   Future<ToolResult> _executeWithSearchSupport(
     ToolCall call, {
     required List<ToolDefinition> activeTools,
-    required bool searchToolsUsed,
-    required void Function() markSearchToolsUsed,
   }) async {
     if (call.name != searchToolsName) {
       await onToolInvoked?.call();
       await onToolUsed?.call(call.name);
       return registry.execute(call);
     }
-
-    if (searchToolsUsed) {
-      return ToolResult(
-        toolCallId: call.id,
-        toolName: call.name,
-        result: {
-          'tools': const <Map<String, dynamic>>[],
-          'note': 'search_tools may only be called once per user message.',
-        },
-      );
-    }
-    markSearchToolsUsed();
 
     final query = '${call.arguments['query'] ?? ''}'.trim();
     final rawLimit = call.arguments['limit'];
@@ -298,7 +284,6 @@ class ToolExecutionPipeline {
 
     final activeTools = List<ToolDefinition>.from(prep.initialTools);
     var workingMessages = List<AiMessage>.from(request.messages);
-    var searchToolsUsed = false;
 
     var turn = 0;
     while (true) {
@@ -316,8 +301,6 @@ class ToolExecutionPipeline {
           await _executeWithSearchSupport(
             call,
             activeTools: activeTools,
-            searchToolsUsed: searchToolsUsed,
-            markSearchToolsUsed: () => searchToolsUsed = true,
           ),
         );
       }
@@ -415,7 +398,6 @@ class ToolExecutionPipeline {
 
     final activeTools = List<ToolDefinition>.from(prep.initialTools);
     var workingMessages = List<AiMessage>.from(request.messages);
-    var searchToolsUsed = false;
 
     var turn = 0;
     while (true) {
@@ -512,8 +494,6 @@ class ToolExecutionPipeline {
         final toolResult = await _executeWithSearchSupport(
           call,
           activeTools: activeTools,
-          searchToolsUsed: searchToolsUsed,
-          markSearchToolsUsed: () => searchToolsUsed = true,
         );
         results.add(toolResult);
         yield AiResponse(
